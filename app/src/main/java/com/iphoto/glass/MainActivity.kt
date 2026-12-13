@@ -1473,6 +1473,15 @@ class MainActivity : FragmentActivity() {
                     input.error = "密码长度需要为 6 到 64 位"
                     return@setOnClickListener
                 }
+                if (!first) {
+                    val lockUntil = prefs.getLong("vault_pin_lock_until", 0L)
+                    val remaining = lockUntil - System.currentTimeMillis()
+                    if (remaining > 0L) {
+                        input.text.clear()
+                        input.error = "尝试次数过多，请等待 ${(remaining + 999L) / 1000L} 秒"
+                        return@setOnClickListener
+                    }
+                }
                 val valid = if (first) {
                     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
                     val hash = hashPin(pin, salt)
@@ -1493,11 +1502,27 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 if (valid) {
+                    if (!first) prefs.edit()
+                        .remove("vault_pin_failures")
+                        .remove("vault_pin_lock_until")
+                        .apply()
                     dialog.dismiss()
                     success()
                 } else {
                     input.text.clear()
-                    input.error = "密码错误，请重试"
+                    val failures = prefs.getInt("vault_pin_failures", 0) + 1
+                    val editor = prefs.edit().putInt("vault_pin_failures", failures)
+                    if (failures >= 5) {
+                        val level = prefs.getInt("vault_pin_lock_level", 0).coerceAtMost(5)
+                        val lockMillis = 30_000L * (1L shl level)
+                        editor.putLong("vault_pin_lock_until", System.currentTimeMillis() + lockMillis)
+                            .putInt("vault_pin_failures", 0)
+                            .putInt("vault_pin_lock_level", (level + 1).coerceAtMost(5))
+                        input.error = "连续输错 5 次，已锁定 ${lockMillis / 1000L} 秒"
+                    } else {
+                        input.error = "密码错误，还可尝试 ${5 - failures} 次"
+                    }
+                    editor.apply()
                 }
             }
         }
