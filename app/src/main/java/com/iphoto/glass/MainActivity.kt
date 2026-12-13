@@ -2098,7 +2098,9 @@ class MainActivity : FragmentActivity() {
         java.io.DataInputStream(file.inputStream().buffered()).use { input ->
             val prefix = ByteArray(5)
             input.readFully(prefix)
-            check(prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))) { "加密文件头校验失败" }
+            val modernV1 = prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))
+            val modernV2 = prefix.contentEquals("IPVG2".toByteArray(Charsets.US_ASCII))
+            check(modernV1 || modernV2) { "加密文件头校验失败" }
             val mimeLength = input.readUnsignedByte()
             require(mimeLength in 1..255) { "加密文件类型信息无效" }
             val mimeBytes = ByteArray(mimeLength)
@@ -2108,6 +2110,7 @@ class MainActivity : FragmentActivity() {
             input.readFully(iv)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getVaultKey(createIfMissing = false), GCMParameterSpec(128, iv))
+            if (modernV2) cipher.updateAAD(prefix + byteArrayOf(mimeLength.toByte()) + mimeBytes)
             var verifiedPlainSize = 0L
             val buffer = ByteArray(64 * 1024)
             try {
@@ -2169,13 +2172,16 @@ class MainActivity : FragmentActivity() {
                 pending = File(vaultDir(), ".import_${id}.pending")
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, getVaultKey())
+                val headerMagic = "IPVG2".toByteArray(Charsets.US_ASCII)
+                val authenticatedHeader = headerMagic + byteArrayOf(mimeBytes.size.toByte()) + mimeBytes
+                cipher.updateAAD(authenticatedHeader)
                 var totalRead = 0L
                 val source = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("无法读取所选文件")
                 source.buffered().use { input ->
                     java.io.FileOutputStream(pending!!).use { rawOutput ->
                     val output = rawOutput.buffered()
-                        output.write("IPVG1".toByteArray(Charsets.US_ASCII))
+                        output.write(headerMagic)
                         output.write(mimeBytes.size)
                         output.write(mimeBytes)
                         output.write(cipher.iv)
@@ -2381,7 +2387,9 @@ class MainActivity : FragmentActivity() {
             java.io.DataInputStream(file.inputStream().buffered()).use { input ->
                 val prefix = ByteArray(5)
                 input.readFully(prefix)
-                val modern = prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))
+                val modernV1 = prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))
+                val modernV2 = prefix.contentEquals("IPVG2".toByteArray(Charsets.US_ASCII))
+                val modern = modernV1 || modernV2
                 val mime: String
                 val iv: ByteArray
                 if (modern) {
@@ -2403,6 +2411,10 @@ class MainActivity : FragmentActivity() {
                 mimeOut(mime)
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.DECRYPT_MODE, getVaultKey(createIfMissing = false), GCMParameterSpec(128, iv))
+                if (modernV2) {
+                    val mimeBytes = mime.toByteArray(Charsets.UTF_8)
+                    cipher.updateAAD(prefix + byteArrayOf(mimeBytes.size.toByte()) + mimeBytes)
+                }
                 temp.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     try {
