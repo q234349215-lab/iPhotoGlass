@@ -1231,6 +1231,7 @@ class MainActivity : FragmentActivity() {
                 val share = Intent(Intent.ACTION_SEND).apply {
                     type = contentResolver.getType(current.uri) ?: "image/*"
                     putExtra(Intent.EXTRA_STREAM, current.uri)
+                    clipData = ClipData.newUri(contentResolver, "照片", current.uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 startActivity(Intent.createChooser(share, "分享照片"))
