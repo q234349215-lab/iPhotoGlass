@@ -163,6 +163,25 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        // Invalidate any queued or running sensitive-media work before releasing executors.
+        vaultOpenGeneration++
+        vaultListGeneration++
+        mediaRefreshGeneration++
+        mediaExecutor.shutdownNow()
+        pinExecutor.shutdownNow()
+        activeVaultProgress?.dismiss()
+        activeVaultImportProgress?.dismiss()
+        activeVaultDialog?.dismiss()
+        activeViewerDialog?.dismiss()
+        activeVaultPlaybackFile?.delete()
+        activeVaultPlaybackFile = null
+        cacheDir.listFiles()?.filter {
+            it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")
+        }?.forEach { it.delete() }
+        super.onDestroy()
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun text(value: String, size: Float, color: Int = ink, bold: Boolean = false): TextView =
         TextView(this).apply {
@@ -2220,7 +2239,8 @@ class MainActivity : FragmentActivity() {
                 destination.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                        if (Thread.currentThread().isInterrupted ||
+                            generation != vaultOpenGeneration || isFinishing || isDestroyed) {
                             throw java.io.InterruptedIOException("隐藏视频准备任务已取消")
                         }
                         val count = input.read(buffer)
@@ -2268,7 +2288,8 @@ class MainActivity : FragmentActivity() {
                 temp.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                        if (Thread.currentThread().isInterrupted ||
+                            generation != vaultOpenGeneration || isFinishing || isDestroyed) {
                             throw java.io.InterruptedIOException("隐藏相簿解密任务已取消")
                         }
                         val count = input.read(buffer)
