@@ -548,14 +548,18 @@ class MainActivity : FragmentActivity() {
                         renderPage()
                     }
                     setOnLongClickListener {
-                        AlertDialog.Builder(this@MainActivity).setItems(arrayOf("设置封面", "上移相簿", "下移相簿", "重命名", "删除相簿")) { _, choice ->
+                        AlertDialog.Builder(this@MainActivity).setItems(arrayOf("设置封面", "恢复默认封面", "上移相簿", "下移相簿", "重命名", "删除相簿")) { _, choice ->
                             if (choice == 0) {
                                 chooseCustomAlbumCover(name, members)
                             } else if (choice == 1) {
-                                moveCustomAlbum(name, -1)
+                                setCustomAlbumCover(name, null)
+                                Toast.makeText(this@MainActivity, "已恢复默认封面", Toast.LENGTH_SHORT).show()
+                                renderPage()
                             } else if (choice == 2) {
-                                moveCustomAlbum(name, 1)
+                                moveCustomAlbum(name, -1)
                             } else if (choice == 3) {
+                                moveCustomAlbum(name, 1)
+                            } else if (choice == 4) {
                                 val input = EditText(this@MainActivity).apply { setText(name) }
                                 AlertDialog.Builder(this@MainActivity).setTitle("重命名相簿").setView(input)
                                     .setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
