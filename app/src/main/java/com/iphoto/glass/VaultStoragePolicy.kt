@@ -39,6 +39,17 @@ internal object VaultStoragePolicy {
     fun isSupportedMediaMime(mime: String): Boolean =
         normalizeSupportedMediaMime(mime) != null
 
+    /**
+     * Builds the exact IPVG2 header bytes authenticated by AES-GCM.
+     * The original MIME bytes are preserved; callers must not normalize them
+     * between encryption and decryption.
+     */
+    fun authenticatedVaultHeader(magic: ByteArray, mimeBytes: ByteArray): ByteArray {
+        require(magic.contentEquals("IPVG2".toByteArray(Charsets.US_ASCII)))
+        require(mimeBytes.size in 1..255)
+        return magic + byteArrayOf(mimeBytes.size.toByte()) + mimeBytes
+    }
+
     fun expectedEncryptedSize(mimeByteCount: Int, plaintextSize: Long): Long {
         require(mimeByteCount in 1..255)
         require(plaintextSize > 0L)
