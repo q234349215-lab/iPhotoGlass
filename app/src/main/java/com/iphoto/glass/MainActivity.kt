@@ -715,6 +715,17 @@ class MainActivity : FragmentActivity() {
                     Glide.with(h.photo).load(item.uri).centerCrop().thumbnail(0.12f).into(h.photo)
                     h.frame.findViewWithTag<View>("video_badge")?.let { h.frame.removeView(it) }
                     h.frame.findViewWithTag<View>("selected_badge")?.let { h.frame.removeView(it) }
+                    h.frame.findViewWithTag<View>("favorite_badge")?.let { h.frame.removeView(it) }
+                    if (isFavorite(item.uri)) {
+                        val heart = text("♥", 15f, Color.WHITE, true).apply {
+                            tag = "favorite_badge"
+                            setShadowLayer(4f, 1f, 1f, Color.BLACK)
+                            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                                setMargins(dp(8), 0, 0, dp(5))
+                            }
+                        }
+                        h.frame.addView(heart)
+                    }
                     if (item.isVideo) {
                         val badge = text("▶", 13f, Color.WHITE, true).apply {
                             tag = "video_badge"; setShadowLayer(4f, 1f, 1f, Color.BLACK)
