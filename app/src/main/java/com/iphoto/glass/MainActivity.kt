@@ -866,10 +866,55 @@ class MainActivity : FragmentActivity() {
         while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
         val bitmap = try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } } catch (_: Exception) { null }
         if (bitmap == null) { Toast.makeText(this, "照片加载失败", Toast.LENGTH_SHORT).show(); return }
+
         var rotation = 0f
+        var brightness = 0
+        var contrast = 100
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
         val preview = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(image, FrameLayout.LayoutParams(-1, -1)) }
-        val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(preview).setNegativeButton("取消", null).setNeutralButton("旋转 90°", null).setPositiveButton("保存原图质量副本", null).create()
+        val editor = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        editor.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+        val brightnessLabel = text("亮度：0", 13f, ink, true)
+        val brightnessBar = SeekBar(this).apply { max = 200; progress = 100 }
+        val contrastLabel = text("对比度：100%", 13f, ink, true)
+        val contrastBar = SeekBar(this).apply { max = 200; progress = 100 }
+        editor.addView(brightnessLabel)
+        editor.addView(brightnessBar, LinearLayout.LayoutParams(-1, dp(36)))
+        editor.addView(contrastLabel)
+        editor.addView(contrastBar, LinearLayout.LayoutParams(-1, dp(36)))
+        fun colorMatrix(bright: Int, contrastPercent: Int): android.graphics.ColorMatrix {
+            val scale = contrastPercent / 100f
+            val offset = 128f * (1f - scale) + bright.toFloat()
+            return android.graphics.ColorMatrix(floatArrayOf(
+                scale, 0f, 0f, 0f, offset,
+                0f, scale, 0f, 0f, offset,
+                0f, 0f, scale, 0f, offset,
+                0f, 0f, 0f, 1f, 0f
+            ))
+        }
+        fun updatePreview() {
+            brightnessLabel.text = "亮度：${brightness}"
+            contrastLabel.text = "对比度：${contrast}%"
+            image.colorFilter = android.graphics.ColorMatrixColorFilter(colorMatrix(brightness, contrast))
+        }
+        brightnessBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { brightness = progress - 100; updatePreview() }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        contrastBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { contrast = progress; updatePreview() }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        updatePreview()
+
+        val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(editor)
+            .setNegativeButton("取消", null).setNeutralButton("旋转 90°", null)
+            .setPositiveButton("保存编辑副本", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -878,16 +923,31 @@ class MainActivity : FragmentActivity() {
                 saveButton.text = "正在保存…"
                 Toast.makeText(this, "正在以原始分辨率处理照片，请稍候", Toast.LENGTH_SHORT).show()
                 val saveRotation = rotation
+                val saveBrightness = brightness
+                val saveContrast = contrast
                 mediaExecutor.execute {
                     var source: android.graphics.Bitmap? = null
+                    var adjusted: android.graphics.Bitmap? = null
                     var output: android.graphics.Bitmap? = null
                     var target: Uri? = null
                     var failure: String? = null
                     try {
                         source = contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it) }
                             ?: throw IllegalStateException("无法读取原始照片")
-                        val matrix = android.graphics.Matrix().apply { postRotate(saveRotation) }
-                        output = if (saveRotation == 0f) source else android.graphics.Bitmap.createBitmap(source!!, 0, 0, source!!.width, source!!.height, matrix, true)
+                        val base = if (saveBrightness != 0 || saveContrast != 100) {
+                            android.graphics.Bitmap.createBitmap(source!!.width, source!!.height, android.graphics.Bitmap.Config.ARGB_8888).also { destination ->
+                                val canvas = android.graphics.Canvas(destination)
+                                val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+                                    colorFilter = android.graphics.ColorMatrixColorFilter(colorMatrix(saveBrightness, saveContrast))
+                                }
+                                canvas.drawBitmap(source!!, 0f, 0f, paint)
+                                adjusted = destination
+                            }
+                        } else source!!
+                        output = if (saveRotation == 0f) base else {
+                            val matrix = android.graphics.Matrix().apply { postRotate(saveRotation) }
+                            android.graphics.Bitmap.createBitmap(base, 0, 0, base.width, base.height, matrix, true)
+                        }
                         val values = android.content.ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, "Edited_" + System.currentTimeMillis() + ".jpg")
                             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
@@ -902,18 +962,19 @@ class MainActivity : FragmentActivity() {
                     } catch (e: Exception) {
                         failure = e.message ?: "未知错误"
                     } finally {
-                        if (output != null && output !== source && !output!!.isRecycled) output!!.recycle()
+                        if (output != null && output !== source && output !== adjusted && !output!!.isRecycled) output!!.recycle()
+                        if (adjusted != null && adjusted !== source && !adjusted!!.isRecycled) adjusted!!.recycle()
                         if (source != null && !source!!.isRecycled) source!!.recycle()
                         if (failure != null && target != null) try { contentResolver.delete(target!!, null, null) } catch (_: Exception) { }
                     }
                     runOnUiThread {
                         if (failure == null) {
-                            Toast.makeText(this, "已保存原始分辨率编辑副本", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, "已保存编辑后的原始分辨率副本", Toast.LENGTH_SHORT).show()
                             refreshMedia()
                             dialog.dismiss()
                         } else {
                             saveButton.isEnabled = true
-                            saveButton.text = "保存原图质量副本"
+                            saveButton.text = "保存编辑副本"
                             Toast.makeText(this, "保存失败：$failure", Toast.LENGTH_LONG).show()
                         }
                     }
@@ -922,7 +983,7 @@ class MainActivity : FragmentActivity() {
         }
         dialog.setOnDismissListener { if (!bitmap.isRecycled) bitmap.recycle() }
         dialog.show()
-        dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.78f).toInt())
+        dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.88f).toInt())
     }
     private fun showItemInfo(item: MediaItem) {
         var displayName = item.name.ifBlank { "未命名文件" }
