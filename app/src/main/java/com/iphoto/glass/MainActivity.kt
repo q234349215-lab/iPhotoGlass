@@ -82,6 +82,7 @@ class MainActivity : FragmentActivity() {
     private var activeVaultProgress: android.app.Dialog? = null
     private var activeVaultImportProgress: android.app.Dialog? = null
     @Volatile private var vaultOpenGeneration = 0L
+    @Volatile private var pinWorkGeneration = 0L
     private var vaultListGeneration = 0L
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
@@ -146,6 +147,7 @@ class MainActivity : FragmentActivity() {
         }
         // Invalidate in-flight decryptions before cleaning any temporary plaintext.
         vaultOpenGeneration++
+        pinWorkGeneration++
         vaultListGeneration++
         activeVaultProgress?.dismiss()
         activeVaultProgress = null
@@ -1927,6 +1929,7 @@ class MainActivity : FragmentActivity() {
                 input.isEnabled = false
                 confirm.text = "正在验证…"
                 input.error = null
+                val workGeneration = ++pinWorkGeneration
                 pinExecutor.execute {
                     var valid = false
                     var failure: String? = null
@@ -1934,6 +1937,9 @@ class MainActivity : FragmentActivity() {
                         if (first) {
                             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
                             val hash = hashPin(pinChars, salt)
+                            if (Thread.currentThread().isInterrupted || workGeneration != pinWorkGeneration || isFinishing || isDestroyed) {
+                                throw java.io.InterruptedIOException("密码设置任务已取消")
+                            }
                             check(prefs.edit().putString("pin_salt", salt.joinToString("") { b -> "%02x".format(b) })
                                 .putString("pin_hash", hash).commit()) { "无法保存密码，请重试" }
                             valid = true
@@ -1941,6 +1947,9 @@ class MainActivity : FragmentActivity() {
                             val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
                             val expected = prefs.getString("pin_hash", null) ?: ""
                             val actual = if (salt.size == 16 && expected.length == 64) hashPin(pinChars, salt) else ""
+                            if (Thread.currentThread().isInterrupted || workGeneration != pinWorkGeneration || isFinishing || isDestroyed) {
+                                throw java.io.InterruptedIOException("密码验证任务已取消")
+                            }
                             valid = MessageDigest.isEqual(
                                 expected.toByteArray(Charsets.US_ASCII),
                                 actual.toByteArray(Charsets.US_ASCII)
@@ -1953,7 +1962,7 @@ class MainActivity : FragmentActivity() {
                         confirmChars?.fill('\u0000')
                     }
                     runOnUiThread {
-                        if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
+                        if (workGeneration != pinWorkGeneration || isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
                         if (failure != null) {
                             confirm.isEnabled = true
                             input.isEnabled = true
