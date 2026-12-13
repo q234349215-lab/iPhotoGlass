@@ -1082,6 +1082,15 @@ class MainActivity : FragmentActivity() {
             frame.addView(close, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.START).apply {
                 setMargins(dp(16), dp(28), 0, 0)
             })
+            val more = text("⋯", 28f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
+                contentDescription = "更多视频操作"
+            }
+            frame.addView(more, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, dp(28), dp(16), 0)
+            })
+            more.setOnClickListener { itemActions(item) }
             val dialog = immersiveDialog(frame)
             activeViewerDialog = dialog
             close.setOnClickListener { dialog.dismiss() }
