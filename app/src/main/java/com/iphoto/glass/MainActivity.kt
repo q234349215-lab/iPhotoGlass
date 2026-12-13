@@ -133,6 +133,21 @@ class MainActivity : FragmentActivity() {
             }
         }
         navGlassDialog?.window?.decorView?.requestLayout()
+        val widthDp = resources.configuration.screenWidthDp.coerceAtLeast(1)
+        columns = when {
+            resources.configuration.smallestScreenWidthDp >= 600 ->
+                (widthDp / 180).coerceIn(4, 7)
+            newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ->
+                (widthDp / 150).coerceIn(4, 7)
+            else -> 3
+        }
+        // Rebuild only the gallery surface. A live photo/video viewer keeps its
+        // own window and playback state while Android relays the new dimensions.
+        if (activeViewerDialog?.isShowing != true &&
+            activeVaultDialog?.isShowing != true &&
+            page != Page.HIDDEN && !isFinishing && !isDestroyed) {
+            renderPage()
+        }
     }
 
     override fun onResume() {
@@ -986,9 +1001,11 @@ class MainActivity : FragmentActivity() {
 
         override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
             if (type == 0) {
-                val label = text("", 14f, ink, true).apply {
+                val label = text("", 17f, ink, true).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(8), 0, 0, 0)
+                    minHeight = dp(46)
+                    setPadding(dp(14), dp(10), dp(8), dp(4))
+                    letterSpacing = -0.015f
                 }
                 return object : RecyclerView.ViewHolder(label) {}
             }
