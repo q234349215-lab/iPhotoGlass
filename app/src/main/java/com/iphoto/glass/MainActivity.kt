@@ -57,6 +57,7 @@ class MainActivity : FragmentActivity() {
     private var recentlyDeletedItems = listOf<MediaItem>()
     private var queryText = ""
     private lateinit var root: FrameLayout
+    private var navGlassDialog: android.app.Dialog? = null
     private lateinit var content: LinearLayout
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -194,7 +195,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(7), dp(7), dp(7), dp(7))
-            background = glassSurface(dp(34).toFloat(), false)
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             elevation = dp(22).toFloat()
             clipToOutline = true
         }
@@ -221,8 +222,27 @@ class MainActivity : FragmentActivity() {
             navItems[target] = b
             nav.addView(b)
         }
-        root.addView(nav, FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM).apply { setMargins(dp(12), dp(4), dp(12), dp(12)) })
         setContentView(root)
+        val glassDialog = android.app.Dialog(this, R.style.NavGlassDialog).apply {
+            setContentView(nav, ViewGroup.LayoutParams(-1, dp(68)))
+            setCancelable(false)
+            setCanceledOnTouchOutside(false)
+        }
+        glassDialog.window?.apply {
+            setGravity(Gravity.BOTTOM)
+            setDimAmount(0f)
+            setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(178, 255, 255, 255))
+                cornerRadius = dp(34).toFloat()
+                setStroke(dp(1), Color.argb(190, 255, 255, 255))
+            })
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setBackgroundBlurRadius(dp(48))
+            }
+        }
+        glassDialog.show()
+        glassDialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(84))
+        navGlassDialog = glassDialog
     }
 
     private fun glassSurface(radius: Float, selected: Boolean): android.graphics.drawable.Drawable {
@@ -354,6 +374,8 @@ class MainActivity : FragmentActivity() {
         // Let already-started encryption/decryption finish their cleanup safely.
         mediaExecutor.shutdown()
         pinExecutor.shutdown()
+        navGlassDialog?.dismiss()
+        navGlassDialog = null
         super.onDestroy()
     }
 
