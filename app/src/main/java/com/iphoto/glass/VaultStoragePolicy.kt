@@ -62,8 +62,8 @@ internal object VaultStoragePolicy {
 
         var sampleSize = 1
         while (sampleSize <= Int.MAX_VALUE / 2 &&
-            (sourceWidth / (sampleSize * 2) >= requestedWidth ||
-                sourceHeight / (sampleSize * 2) >= requestedHeight)
+            (sourceWidth / sampleSize > requestedWidth ||
+                sourceHeight / sampleSize > requestedHeight)
         ) {
             sampleSize *= 2
         }
