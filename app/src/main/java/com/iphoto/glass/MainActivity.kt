@@ -1300,13 +1300,14 @@ class MainActivity : FragmentActivity() {
                 }.show()
             return
         }
-        AlertDialog.Builder(this).setItems(if (item.isVideo) arrayOf("视频信息", "分享", "加入隐藏相簿", "收藏/取消收藏") else arrayOf("照片信息", "编辑照片", "分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
+        AlertDialog.Builder(this).setItems(if (item.isVideo) arrayOf("视频信息", "分享", "加入隐藏相簿", "收藏/取消收藏", "移入最近删除") else arrayOf("照片信息", "编辑照片", "分享", "加入隐藏相簿", "收藏/取消收藏", "移入最近删除")) { _, which ->
             when {
                 which == 0 -> showItemInfo(item)
                 !item.isVideo && which == 1 -> editPhoto(item)
                 (item.isVideo && which == 1) || (!item.isVideo && which == 2) -> { val send = Intent(Intent.ACTION_SEND).setType(if (item.isVideo) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, item.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(send, "分享")) }
                 (item.isVideo && which == 2) || (!item.isVideo && which == 3) -> importToVault(item.uri)
                 (item.isVideo && which == 3) || (!item.isVideo && which == 4) -> toggleFavorite(item)
+                (item.isVideo && which == 4) || (!item.isVideo && which == 5) -> requestTrashState(listOf(item.uri), true, 702)
             }
         }.show()
     }
