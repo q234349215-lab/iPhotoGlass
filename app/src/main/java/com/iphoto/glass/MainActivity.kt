@@ -2110,7 +2110,7 @@ class MainActivity : FragmentActivity() {
             input.readFully(iv)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getVaultKey(createIfMissing = false), GCMParameterSpec(128, iv))
-            if (modernV2) cipher.updateAAD(prefix + byteArrayOf(mimeLength.toByte()) + mimeBytes)
+            if (modernV2) cipher.updateAAD(VaultStoragePolicy.authenticatedVaultHeader(prefix, mimeBytes))
             var verifiedPlainSize = 0L
             val buffer = ByteArray(64 * 1024)
             try {
@@ -2173,8 +2173,7 @@ class MainActivity : FragmentActivity() {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, getVaultKey())
                 val headerMagic = "IPVG2".toByteArray(Charsets.US_ASCII)
-                val authenticatedHeader = headerMagic + byteArrayOf(mimeBytes.size.toByte()) + mimeBytes
-                cipher.updateAAD(authenticatedHeader)
+                cipher.updateAAD(VaultStoragePolicy.authenticatedVaultHeader(headerMagic, mimeBytes))
                 var totalRead = 0L
                 val source = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("无法读取所选文件")
@@ -2417,7 +2416,7 @@ class MainActivity : FragmentActivity() {
                 if (modernV2) {
                     // Authenticate the exact bytes read from disk, not the normalized MIME string.
                     // Otherwise changing header casing could evade the metadata integrity check.
-                    cipher.updateAAD(prefix + byteArrayOf(authenticatedMimeBytes.size.toByte()) + authenticatedMimeBytes)
+                    cipher.updateAAD(VaultStoragePolicy.authenticatedVaultHeader(prefix, authenticatedMimeBytes))
                 }
                 temp.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
