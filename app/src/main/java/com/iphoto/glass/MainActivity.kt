@@ -12,6 +12,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.Settings
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -1806,6 +1808,20 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun currentBootCount(): Int = try {
+        Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+    } catch (_: Exception) { -1 }
+
+    private fun vaultPinLockRemainingMillis(): Long {
+        val savedBoot = prefs.getInt("vault_pin_lock_boot", -1)
+        val boot = currentBootCount()
+        return if (boot >= 0 && savedBoot == boot) {
+            prefs.getLong("vault_pin_lock_elapsed_until", 0L) - SystemClock.elapsedRealtime()
+        } else {
+            (prefs.getLong("vault_pin_lock_until", 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
+    }
+
     private fun pinDialog(first: Boolean, titleOverride: String? = null, success: () -> Unit) {
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -1825,7 +1841,7 @@ class MainActivity : FragmentActivity() {
                     return@setOnClickListener
                 }
                 if (!first) {
-                    val remaining = prefs.getLong("vault_pin_lock_until", 0L) - System.currentTimeMillis()
+                    val remaining = vaultPinLockRemainingMillis()
                     if (remaining > 0L) {
                         pinChars.fill('\u0000')
                         input.text.clear()
@@ -1884,6 +1900,8 @@ class MainActivity : FragmentActivity() {
                                 val level = prefs.getInt("vault_pin_lock_level", 0).coerceAtMost(5)
                                 val lockMillis = 30_000L * (1L shl level)
                                 editor.putLong("vault_pin_lock_until", System.currentTimeMillis() + lockMillis)
+                                    .putLong("vault_pin_lock_elapsed_until", SystemClock.elapsedRealtime() + lockMillis)
+                                    .putInt("vault_pin_lock_boot", currentBootCount())
                                     .putInt("vault_pin_failures", 0)
                                     .putInt("vault_pin_lock_level", (level + 1).coerceAtMost(5))
                                 input.error = "连续输错 5 次，已锁定 ${lockMillis / 1000L} 秒"
