@@ -505,20 +505,21 @@ class MainActivity : FragmentActivity() {
             val frame = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 addView(playerView, FrameLayout.LayoutParams(-1, -1))
-                addView(text("×", 34f, Color.WHITE).apply {
-                    gravity = Gravity.CENTER
-                    background = rounded(Color.argb(120, 40, 40, 44), dp(24).toFloat())
-                }, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START).apply {
-                    setMargins(dp(16), dp(28), 0, 0)
-                })
             }
+            val close = text("×", 34f, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
+            }
+            frame.addView(close, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.START).apply {
+                setMargins(dp(16), dp(28), 0, 0)
+            })
             val dialog = immersiveDialog(frame)
-            frame.getChildAt(1).setOnClickListener { dialog.dismiss() }
+            close.setOnClickListener { dialog.dismiss() }
             dialog.setOnDismissListener { playerView.player = null; player.release() }
             player.setMediaItem(ExoMediaItem.fromUri(item.uri))
             player.addListener(object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    Toast.makeText(this@MainActivity, "视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "视频播放失败：\${error.errorCodeName}", Toast.LENGTH_LONG).show()
                 }
             })
             player.prepare()
@@ -527,69 +528,168 @@ class MainActivity : FragmentActivity() {
         }
 
         val images = allItems.filter { !it.isVideo }
+        if (images.isEmpty()) return
         var index = images.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
-        var current = images.getOrElse(index) { item }
         val photo = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(Color.BLACK)
+            isClickable = true
         }
         val overlay = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(photo, FrameLayout.LayoutParams(-1, -1))
         }
-        val filename = text("", 13f, Color.WHITE, true)
-        overlay.addView(filename, FrameLayout.LayoutParams(-1, dp(42), Gravity.TOP).apply {
-            setMargins(dp(76), dp(30), dp(72), 0)
-        })
-        val close = text("×", 34f, Color.WHITE).apply {
+        val topScrim = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(185, 0, 0, 0), Color.TRANSPARENT)
+            )
+        }
+        overlay.addView(topScrim, FrameLayout.LayoutParams(-1, dp(116), Gravity.TOP))
+
+        val filename = text("", 14f, Color.WHITE, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             gravity = Gravity.CENTER
-            background = rounded(Color.argb(120, 40, 40, 44), dp(24).toFloat())
+        }
+        overlay.addView(filename, FrameLayout.LayoutParams(0, dp(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            leftMargin = dp(76); rightMargin = dp(76); topMargin = dp(25)
+        })
+        val close = text("×", 32f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.argb(125, 55, 55, 60), dp(25).toFloat())
         }
         overlay.addView(close, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START).apply {
             setMargins(dp(16), dp(24), 0, 0)
         })
-        val more = text("•••", 20f, Color.WHITE, true).apply {
+        val more = text("•••", 19f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            background = rounded(Color.argb(120, 40, 40, 44), dp(24).toFloat())
+            background = rounded(Color.argb(125, 55, 55, 60), dp(25).toFloat())
         }
         overlay.addView(more, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).apply {
             setMargins(0, dp(24), dp(16), 0)
         })
-        val count = text("", 12f, Color.WHITE)
-        overlay.addView(count, FrameLayout.LayoutParams(-2, dp(30), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(24) })
+
+        val bottomPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(10), dp(10), dp(14))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(Color.argb(205, 0, 0, 0), Color.argb(0, 0, 0, 0))
+            )
+        }
+        val counter = text("", 12f, Color.WHITE).apply { gravity = Gravity.CENTER }
+        bottomPanel.addView(counter, LinearLayout.LayoutParams(-1, dp(24)))
+        val strip = RecyclerView(this).apply {
+            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity, RecyclerView.HORIZONTAL, false)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            itemAnimator = null
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            clipToPadding = false
+        }
+        bottomPanel.addView(strip, LinearLayout.LayoutParams(-1, dp(66)))
+        overlay.addView(bottomPanel, FrameLayout.LayoutParams(-1, dp(112), Gravity.BOTTOM))
+
+        fun resetTransform() {
+            photo.scaleX = 1f
+            photo.scaleY = 1f
+            photo.translationX = 0f
+            photo.translationY = 0f
+        }
         fun displayImage() {
-            current = images.getOrElse(index) { item }
+            val current = images[index]
             Glide.with(this).load(current.uri).fitCenter().into(photo)
             filename.text = current.name
-            count.text = "${index + 1} / ${images.size}"
-            photo.scaleX = 1f; photo.scaleY = 1f; photo.translationX = 0f; photo.translationY = 0f
+            counter.text = "\${index + 1} / \${images.size}"
+            resetTransform()
+            strip.adapter?.notifyDataSetChanged()
+            strip.scrollToPosition(index)
         }
-        displayImage()
+
+        strip.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = images.size
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val image = ImageView(this@MainActivity).apply {
+                    layoutParams = ViewGroup.LayoutParams(dp(58), dp(58))
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = rounded(Color.argb(55, 255, 255, 255), dp(7).toFloat())
+                }
+                return object : RecyclerView.ViewHolder(image) {}
+            }
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val image = holder.itemView as ImageView
+                Glide.with(image).load(images[position].uri).centerCrop().thumbnail(0.15f).into(image)
+                image.alpha = if (position == index) 1f else 0.58f
+                image.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
+                    cornerRadius = dp(7).toFloat()
+                    setStroke(if (position == index) dp(2) else dp(1), if (position == index) Color.WHITE else Color.argb(55, 255, 255, 255))
+                }
+                image.setOnClickListener {
+                    index = position
+                    displayImage()
+                }
+            }
+        }
+
         close.setOnClickListener { (overlay.getTag() as? android.app.Dialog)?.dismiss() }
-        more.setOnClickListener { itemActions(current) }
-        val scale = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        more.setOnClickListener { itemActions(images[index]) }
+        displayImage()
+
+        val scaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                val factor = (photo.scaleX * detector.scaleFactor).coerceIn(1f, 5f)
-                photo.scaleX = factor; photo.scaleY = factor
+                val next = (photo.scaleX * detector.scaleFactor).coerceIn(1f, 5f)
+                photo.scaleX = next
+                photo.scaleY = next
+                if (next <= 1.01f) {
+                    photo.translationX = 0f
+                    photo.translationY = 0f
+                } else {
+                    photo.translationX += (detector.focusX - photo.width / 2f) * (1f - detector.scaleFactor)
+                    photo.translationY += (detector.focusY - photo.height / 2f) * (1f - detector.scaleFactor)
+                }
                 return true
             }
         })
         var downX = 0f
         var downY = 0f
+        var lastX = 0f
+        var lastY = 0f
+        var moved = false
         photo.setOnTouchListener { _, event ->
-            scale.onTouchEvent(event)
+            scaleDetector.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y }
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x; downY = event.y
+                    lastX = event.x; lastY = event.y
+                    moved = false
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> moved = true
+                MotionEvent.ACTION_MOVE -> {
+                    if (!scaleDetector.isInProgress && photo.scaleX > 1.01f && event.pointerCount == 1) {
+                        val dx = event.x - lastX
+                        val dy = event.y - lastY
+                        photo.translationX += dx
+                        photo.translationY += dy
+                        moved = moved || abs(event.x - downX) > dp(5) || abs(event.y - downY) > dp(5)
+                    }
+                    lastX = event.x; lastY = event.y
+                }
                 MotionEvent.ACTION_UP -> {
                     val dx = event.x - downX
-                    if (photo.scaleX <= 1.05f && abs(dx) > dp(70)) {
-                        index = (index + if (dx < 0) 1 else -1).coerceIn(0, (images.size - 1).coerceAtLeast(0))
+                    val dy = event.y - downY
+                    if (photo.scaleX <= 1.05f && !moved && abs(dx) > dp(58) && abs(dx) > abs(dy)) {
+                        index = (index + if (dx < 0) 1 else -1).coerceIn(0, images.lastIndex)
                         displayImage()
                     }
+                    if (photo.scaleX <= 1.01f) resetTransform()
                 }
+                MotionEvent.ACTION_CANCEL -> if (photo.scaleX <= 1.01f) resetTransform()
             }
             true
         }
+
         val dialog = immersiveDialog(overlay)
         overlay.setTag(dialog)
     }
