@@ -78,6 +78,7 @@ class MainActivity : FragmentActivity() {
     private var activeVaultImportProgress: android.app.Dialog? = null
     private var vaultOpenGeneration = 0L
     private var vaultListGeneration = 0L
+    private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -256,11 +257,15 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun hasMediaPermission(): Boolean {
-        val image = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
-        val video = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
-        val imageGranted = checkSelfPermission(image) == PackageManager.PERMISSION_GRANTED
-        val selected = Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-        return (imageGranted || selected) && video
+        if (Build.VERSION.SDK_INT < 33) {
+            return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+        val images = checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+        val videos = checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+        val selected = Build.VERSION.SDK_INT >= 34 &&
+            checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        // Android 13+ grants image and video access independently; Android 14 can grant selected media only.
+        return images || videos || selected
     }
 
     private fun requestMediaPermission() {
@@ -275,19 +280,40 @@ class MainActivity : FragmentActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
         if (requestCode == 100) {
-            refreshMedia()
+            if (hasMediaPermission()) {
+                refreshMedia()
+            } else {
+                allItems = emptyList()
+                renderPage()
+                Toast.makeText(this, "请允许访问照片或视频，才能显示媒体内容", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
     private fun refreshMedia() {
+        val generation = ++mediaRefreshGeneration
         subtitle.text = "正在整理照片…"
         mediaExecutor.execute {
             val items = mutableListOf<MediaItem>()
             readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, items)
             if (Build.VERSION.SDK_INT >= 29) readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, items)
             val result = items.sortedByDescending { it.date }
-            runOnUiThread { allItems = result; renderPage() }
+            runOnUiThread {
+                if (generation != mediaRefreshGeneration || isFinishing || isDestroyed) return@runOnUiThread
+                allItems = result
+                renderPage()
+            }
         }
+    }
+
+    override fun onDestroy() {
+        mediaRefreshGeneration++
+        vaultListGeneration++
+        vaultOpenGeneration++
+        // Let already-started encryption/decryption finish their cleanup safely.
+        mediaExecutor.shutdown()
+        pinExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun readCollection(collection: Uri, video: Boolean, output: MutableList<MediaItem>) {
