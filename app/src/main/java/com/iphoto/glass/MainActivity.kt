@@ -329,7 +329,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun moveCustomAlbum(name: String, delta: Int) {
-        val names = readCustomAlbums().keys.toMutableList()
+        val names = customAlbumOrder(readCustomAlbums().keys.toSet()).toMutableList()
         val from = names.indexOf(name)
         val to = (from + delta).coerceIn(0, names.lastIndex)
         if (from < 0 || from == to) {
@@ -512,8 +512,14 @@ class MainActivity : FragmentActivity() {
                                         val nextName = input.text.toString().trim()
                                         val current = readCustomAlbums()
                                         if (nextName.isNotBlank() && (nextName == name || !current.containsKey(nextName))) {
+                                            val order = customAlbumOrder(current.keys.toSet()).toMutableList()
+                                            val oldIndex = order.indexOf(name)
                                             val contents = current.remove(name) ?: mutableListOf()
                                             current[nextName] = contents
+                                            if (oldIndex >= 0) order[oldIndex] = nextName
+                                            val orderJson = org.json.JSONArray()
+                                            order.forEach { orderJson.put(it) }
+                                            prefs.edit().putString("custom_album_order", orderJson.toString()).apply()
                                             val oldCover = prefs.getString(customAlbumCoverKey(name), null)
                                             writeCustomAlbums(current)
                                             if (oldCover != null) {
