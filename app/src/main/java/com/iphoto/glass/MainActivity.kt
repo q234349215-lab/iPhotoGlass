@@ -1440,8 +1440,7 @@ class MainActivity : FragmentActivity() {
             pinDialog(true) { onSuccess() }
             return
         }
-        val executor = Executors.newSingleThreadExecutor()
-        val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { runOnUiThread { onSuccess() } }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 runOnUiThread {
@@ -1463,22 +1462,40 @@ class MainActivity : FragmentActivity() {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = if (first) "设置至少 6 位数字密码" else "输入隐藏相簿密码"
         }
-        AlertDialog.Builder(this).setTitle(if (first) "设置隐藏相簿密码" else "输入密码")
+        val dialog = AlertDialog.Builder(this).setTitle(if (first) "设置隐藏相簿密码" else "输入密码")
             .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
-            .setView(input).setNegativeButton("取消", null).setPositiveButton("确定") { _, _ ->
+            .setView(input).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val pin = input.text.toString()
-                if (pin.length < 6) { Toast.makeText(this, "密码至少需要 6 位", Toast.LENGTH_LONG).show(); return@setPositiveButton }
-                if (first) {
+                if (pin.length < 6) {
+                    input.error = "密码至少需要 6 位"
+                    return@setOnClickListener
+                }
+                val valid = if (first) {
                     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                    val hash = hashPin(pin, salt)
                     prefs.edit().putString("pin_salt", salt.joinToString("") { b -> "%02x".format(b) })
-                        .putString("pin_hash", hashPin(pin, salt)).apply()
+                        .putString("pin_hash", hash).apply()
+                    true
+                } else {
+                    try {
+                        val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
+                        salt.size == 16 && hashPin(pin, salt) == prefs.getString("pin_hash", null)
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                if (valid) {
+                    dialog.dismiss()
                     success()
                 } else {
-                    val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
-                    if (hashPin(pin, salt) == prefs.getString("pin_hash", null)) success()
-                    else Toast.makeText(this, "密码错误", Toast.LENGTH_SHORT).show()
+                    input.text.clear()
+                    input.error = "密码错误，请重试"
                 }
-            }.show()
+            }
+        }
+        dialog.show()
     }
 
     private fun hashPin(pin: String, salt: ByteArray): String {
