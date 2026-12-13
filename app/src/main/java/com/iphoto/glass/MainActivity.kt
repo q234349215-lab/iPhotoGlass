@@ -238,8 +238,8 @@ class MainActivity : FragmentActivity() {
             setCancelable(false)
             setCanceledOnTouchOutside(false)
             setOnKeyListener { _, keyCode, event ->
-                if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
-                    onBackPressedDispatcher.onBackPressed()
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                    if (event.action == android.view.KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
                     true
                 } else false
             }
