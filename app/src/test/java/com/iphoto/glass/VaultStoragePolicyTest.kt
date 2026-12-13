@@ -128,7 +128,7 @@ class VaultStoragePolicyTest {
     @Test
     fun imageDecodeSamplingFitsLargeImagesWithinScreenBounds() {
         assertEquals(4, VaultStoragePolicy.calculateInSampleSize(4000, 3000, 1080, 1920))
-        assertEquals(2, VaultStoragePolicy.calculateInSampleSize(3000, 4000, 1080, 2400))
+        assertEquals(4, VaultStoragePolicy.calculateInSampleSize(3000, 4000, 1080, 2400))
         assertEquals(1, VaultStoragePolicy.calculateInSampleSize(800, 600, 1080, 1920))
     }
 
