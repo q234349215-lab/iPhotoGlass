@@ -1485,8 +1485,12 @@ class MainActivity : FragmentActivity() {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } } catch (_: Exception) { }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) { Toast.makeText(this, "无法读取这张照片", Toast.LENGTH_SHORT).show(); return }
-        var sample = 1
-        while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+        val sample = VaultStoragePolicy.calculateInSampleSize(
+            bounds.outWidth,
+            bounds.outHeight,
+            2048,
+            2048
+        )
         val decodedPreview = try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } } catch (_: Exception) { null }
         if (decodedPreview == null) { Toast.makeText(this, "照片加载失败", Toast.LENGTH_SHORT).show(); return }
         val exifOrientation = exifOrientation(item.uri)
