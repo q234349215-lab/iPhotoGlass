@@ -1692,12 +1692,23 @@ private class CropOverlay(
         borderPaint.style = android.graphics.Paint.Style.STROKE
     }
 
+    private var activeCorner = -1
+
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
         if (ratio == null) return false
         updateFrames()
+        val density = resources.displayMetrics.density
         when (event.action) {
             android.view.MotionEvent.ACTION_DOWN -> {
-                if (!frame.contains(event.x, event.y)) return false
+                val hit = 30f * density
+                val corners = arrayOf(
+                    frame.left to frame.top, frame.right to frame.top,
+                    frame.left to frame.bottom, frame.right to frame.bottom
+                )
+                activeCorner = corners.indexOfFirst { (x, y) ->
+                    kotlin.math.hypot((event.x - x).toDouble(), (event.y - y).toDouble()) <= hit
+                }
+                if (activeCorner < 0 && !frame.contains(event.x, event.y)) return false
                 dragging = true
                 lastX = event.x
                 lastY = event.y
@@ -1706,13 +1717,42 @@ private class CropOverlay(
             }
             android.view.MotionEvent.ACTION_MOVE -> {
                 if (!dragging) return false
-                val dx = (event.x - lastX) / imageFrame.width()
-                val dy = (event.y - lastY) / imageFrame.height()
-                val w = normalized.width()
-                val h = normalized.height()
-                val left = (normalized.left + dx).coerceIn(0f, 1f - w)
-                val top = (normalized.top + dy).coerceIn(0f, 1f - h)
-                normalized.set(left, top, left + w, top + h)
+                if (activeCorner >= 0) {
+                    val sourceRatio = sourceWidth.toFloat() / sourceHeight.toFloat()
+                    val normalizedRatio = (ratio ?: return false) / sourceRatio
+                    val anchorX = if (activeCorner == 0 || activeCorner == 2) normalized.right else normalized.left
+                    val anchorY = if (activeCorner == 0 || activeCorner == 1) normalized.bottom else normalized.top
+                    val signX = if (activeCorner == 0 || activeCorner == 2) -1f else 1f
+                    val signY = if (activeCorner == 0 || activeCorner == 1) -1f else 1f
+                    val pointerX = ((event.x - imageFrame.left) / imageFrame.width()).coerceIn(0f, 1f)
+                    val pointerY = ((event.y - imageFrame.top) / imageFrame.height()).coerceIn(0f, 1f)
+                    val requestedWidth = maxOf(
+                        abs(pointerX - anchorX),
+                        abs(pointerY - anchorY) * normalizedRatio
+                    )
+                    val availableWidthX = if (signX > 0f) 1f - anchorX else anchorX
+                    val availableHeight = if (signY > 0f) 1f - anchorY else anchorY
+                    val maxWidth = minOf(availableWidthX, availableHeight * normalizedRatio)
+                    val minWidth = minOf(0.08f, maxWidth)
+                    val cropWidth = requestedWidth.coerceIn(minWidth, maxWidth)
+                    val cropHeight = cropWidth / normalizedRatio
+                    val movingX = anchorX + signX * cropWidth
+                    val movingY = anchorY + signY * cropHeight
+                    normalized.set(
+                        minOf(anchorX, movingX),
+                        minOf(anchorY, movingY),
+                        maxOf(anchorX, movingX),
+                        maxOf(anchorY, movingY)
+                    )
+                } else {
+                    val dx = (event.x - lastX) / imageFrame.width()
+                    val dy = (event.y - lastY) / imageFrame.height()
+                    val w = normalized.width()
+                    val h = normalized.height()
+                    val left = (normalized.left + dx).coerceIn(0f, 1f - w)
+                    val top = (normalized.top + dy).coerceIn(0f, 1f - h)
+                    normalized.set(left, top, left + w, top + h)
+                }
                 lastX = event.x
                 lastY = event.y
                 invalidate()
@@ -1720,6 +1760,7 @@ private class CropOverlay(
             }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                 dragging = false
+                activeCorner = -1
                 parent?.requestDisallowInterceptTouchEvent(false)
                 performClick()
                 return true
