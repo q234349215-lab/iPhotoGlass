@@ -50,6 +50,26 @@ internal object VaultStoragePolicy {
         return magic + byteArrayOf(mimeBytes.size.toByte()) + mimeBytes
     }
 
+    /** Selects a power-of-two decode scale that fits within the requested bounds. */
+    fun calculateInSampleSize(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        requestedWidth: Int,
+        requestedHeight: Int
+    ): Int {
+        if (sourceWidth <= 0 || sourceHeight <= 0 ||
+            requestedWidth <= 0 || requestedHeight <= 0) return 1
+
+        var sampleSize = 1
+        while (sampleSize <= Int.MAX_VALUE / 2 &&
+            (sourceWidth / (sampleSize * 2) >= requestedWidth ||
+                sourceHeight / (sampleSize * 2) >= requestedHeight)
+        ) {
+            sampleSize *= 2
+        }
+        return sampleSize
+    }
+
     fun expectedEncryptedSize(mimeByteCount: Int, plaintextSize: Long): Long {
         require(mimeByteCount in 1..255)
         require(plaintextSize > 0L)
