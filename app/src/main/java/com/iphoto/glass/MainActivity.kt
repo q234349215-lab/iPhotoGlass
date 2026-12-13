@@ -78,6 +78,7 @@ class MainActivity : FragmentActivity() {
     private val pinExecutor = Executors.newSingleThreadExecutor()
     private val navItems = linkedMapOf<Page, LinearLayout>()
     private var activeVaultDialog: android.app.Dialog? = null
+    private var activePinDialog: android.app.Dialog? = null
     private var activeVaultPlaybackFile: File? = null
     private var activeVaultProgress: android.app.Dialog? = null
     private var activeVaultImportProgress: android.app.Dialog? = null
@@ -149,6 +150,9 @@ class MainActivity : FragmentActivity() {
         // Invalidate in-flight decryptions before cleaning any temporary plaintext.
         vaultOpenGeneration++
         pinWorkGeneration++
+        // Do not leave a disabled PIN dialog visible after its worker is invalidated.
+        activePinDialog?.dismiss()
+        activePinDialog = null
         vaultImportGeneration++
         vaultListGeneration++
         activeVaultProgress?.dismiss()
@@ -1920,6 +1924,10 @@ class MainActivity : FragmentActivity() {
         val dialog = AlertDialog.Builder(this).setTitle(titleOverride ?: if (first) "设置隐藏相簿密码" else "输入密码")
             .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
             .setView(inputPanel).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
+        activePinDialog = dialog
+        dialog.setOnDismissListener {
+            if (activePinDialog === dialog) activePinDialog = null
+        }
         dialog.setOnShowListener {
             dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
