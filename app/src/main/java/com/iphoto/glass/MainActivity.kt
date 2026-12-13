@@ -97,6 +97,16 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         cleanupSensitiveTempFiles()
         buildShell()
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    selecting -> exitSelection()
+                    page == Page.ALBUM_DETAIL -> navigate(Page.ALBUMS)
+                    page != Page.PHOTOS -> navigate(Page.PHOTOS)
+                    else -> finish()
+                }
+            }
+        })
         if (hasMediaPermission()) refreshMedia() else requestMediaPermission()
     }
 
