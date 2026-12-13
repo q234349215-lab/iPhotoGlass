@@ -179,6 +179,8 @@ class MainActivity : FragmentActivity() {
         cacheDir.listFiles()?.filter {
             it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")
         }?.forEach { it.delete() }
+        navGlassDialog?.dismiss()
+        navGlassDialog = null
         super.onDestroy()
     }
 
@@ -414,18 +416,6 @@ class MainActivity : FragmentActivity() {
                 renderPage()
             }
         }
-    }
-
-    override fun onDestroy() {
-        mediaRefreshGeneration++
-        vaultListGeneration++
-        vaultOpenGeneration++
-        // Let already-started encryption/decryption finish their cleanup safely.
-        mediaExecutor.shutdown()
-        pinExecutor.shutdown()
-        navGlassDialog?.dismiss()
-        navGlassDialog = null
-        super.onDestroy()
     }
 
     private fun readCollection(collection: Uri, video: Boolean, output: MutableList<MediaItem>) {
@@ -2046,6 +2036,9 @@ class MainActivity : FragmentActivity() {
             var verifiedPlainSize = 0L
             val buffer = ByteArray(64 * 1024)
             while (true) {
+                if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                    throw java.io.InterruptedIOException("隐藏相簿导入校验已取消")
+                }
                 val count = input.read(buffer)
                 if (count < 0) break
                 if (count == 0) continue
@@ -2099,6 +2092,9 @@ class MainActivity : FragmentActivity() {
                         output.write(cipher.iv)
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
+                            if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                                throw java.io.InterruptedIOException("隐藏相簿导入已取消")
+                            }
                             val count = input.read(buffer)
                             if (count < 0) break
                             if (count == 0) continue
@@ -2117,6 +2113,9 @@ class MainActivity : FragmentActivity() {
                 check(pending.length() == expectedEncryptedSize) { "加密文件校验失败，写入可能不完整" }
                 // Authenticate the GCM tag and verify the complete payload before publishing it.
                 verifyVaultImport(pending, mime, totalRead)
+                if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                    throw java.io.InterruptedIOException("隐藏相簿导入已取消")
+                }
                 check(pending.renameTo(target)) { "无法完成加密文件写入" }
                 pending = null
             } catch (e: Exception) {
