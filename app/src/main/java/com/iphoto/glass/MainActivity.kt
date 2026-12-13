@@ -253,7 +253,7 @@ class MainActivity : FragmentActivity() {
             Page.SCREENSHOTS -> "设备中的屏幕截图"
         }
         search.visibility = if (page == Page.SEARCH) View.VISIBLE else View.GONE
-        selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH) View.VISIBLE else View.GONE
+        selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH || page == Page.ALBUM_DETAIL) View.VISIBLE else View.GONE
         title.setOnClickListener { if (page == Page.ALBUM_DETAIL) navigate(Page.ALBUMS) }
         selectButton.text = if (selecting) "完成" else "选择"
         when (page) {
@@ -503,6 +503,21 @@ class MainActivity : FragmentActivity() {
         content.addView(scroller)
     }
 
+    private fun removeSelectionFromCustomAlbum() {
+        if (selectedItems.isEmpty()) return
+        val albums = readCustomAlbums()
+        val members = albums[selectedAlbumName] ?: run {
+            Toast.makeText(this, "当前不是自建相簿", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val removeUris = selectedItems.map { it.toString() }.toSet()
+        albums[selectedAlbumName] = members.filterNot { it in removeUris }.toMutableList()
+        writeCustomAlbums(albums)
+        selectedAlbumItems = selectedAlbumItems.filterNot { selectedItems.contains(it.uri) }
+        Toast.makeText(this, "已从相簿移除，设备原照片不会删除", Toast.LENGTH_SHORT).show()
+        exitSelection()
+    }
+
     private fun showGrid(items: List<MediaItem>) {
         if (selecting) {
             val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4)) }
@@ -511,6 +526,9 @@ class MainActivity : FragmentActivity() {
             action("全选") { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() }
             action("收藏") { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection() }
             action("加入相簿") { addSelectionToAlbum() }
+            if (page == Page.ALBUM_DETAIL && readCustomAlbums().containsKey(selectedAlbumName)) {
+                action("移出相簿") { removeSelectionFromCustomAlbum() }
+            }
             action("分享") { shareSelected(items) }
             action("删除") { trashSelected() }
             action("完成") { exitSelection() }
