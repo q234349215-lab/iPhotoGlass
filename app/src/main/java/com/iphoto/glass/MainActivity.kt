@@ -117,6 +117,24 @@ class MainActivity : FragmentActivity() {
         if (hasMediaPermission()) refreshMedia() else requestMediaPermission()
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Keep the active full-screen media viewer alive during rotation instead of
+        // allowing Activity recreation to tear down its Dialog/ExoPlayer surface.
+        listOf(activeViewerDialog, activeVaultDialog).forEach { dialog ->
+            dialog?.window?.let { window ->
+                window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                window.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    )
+                window.decorView.requestLayout()
+            }
+        }
+        navGlassDialog?.window?.decorView?.requestLayout()
+    }
+
     override fun onResume() {
         super.onResume()
         if (returnedFromBackground) {
@@ -1077,54 +1095,61 @@ class MainActivity : FragmentActivity() {
 
     private fun openViewer(item: MediaItem) {
         if (item.isVideo) {
-            val player = ExoPlayer.Builder(this).build()
-            val playerView = PlayerView(this).apply {
-                useController = true
-                keepScreenOn = true
-                controllerAutoShow = true
-                controllerShowTimeoutMs = 3500
-                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                setKeepContentOnPlayerReset(true)
-                setShutterBackgroundColor(Color.BLACK)
-                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                this.player = player
-            }
-            val frame = FrameLayout(this).apply {
-                setBackgroundColor(Color.BLACK)
-                addView(playerView, FrameLayout.LayoutParams(-1, -1))
-            }
-            val close = text("×", 34f, Color.WHITE).apply {
-                gravity = Gravity.CENTER
-                background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
-            }
-            frame.addView(close, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.START).apply {
-                setMargins(dp(16), dp(28), 0, 0)
-            })
-            val more = text("⋯", 28f, Color.WHITE, true).apply {
-                gravity = Gravity.CENTER
-                background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
-                contentDescription = "更多视频操作"
-            }
-            frame.addView(more, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, dp(28), dp(16), 0)
-            })
-            more.setOnClickListener { itemActions(item) }
-            val dialog = immersiveDialog(frame)
-            activeViewerDialog = dialog
-            close.setOnClickListener { dialog.dismiss() }
-            dialog.setOnDismissListener {
-                if (activeViewerDialog === dialog) activeViewerDialog = null
-                playerView.player = null
-                player.release()
-            }
-            player.setMediaItem(ExoMediaItem.fromUri(item.uri))
-            player.addListener(object : Player.Listener {
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    Toast.makeText(this@MainActivity, "视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
+            var createdPlayer: ExoPlayer? = null
+            try {
+                val player = ExoPlayer.Builder(this).build()
+                createdPlayer = player
+                val playerView = PlayerView(this).apply {
+                    useController = true
+                    keepScreenOn = true
+                    controllerAutoShow = true
+                    controllerShowTimeoutMs = 3500
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    setKeepContentOnPlayerReset(true)
+                    setShutterBackgroundColor(Color.BLACK)
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    this.player = player
                 }
-            })
-            player.prepare()
-            player.playWhenReady = true
+                val frame = FrameLayout(this).apply {
+                    setBackgroundColor(Color.BLACK)
+                    addView(playerView, FrameLayout.LayoutParams(-1, -1))
+                }
+                val close = text("×", 34f, Color.WHITE).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
+                }
+                frame.addView(close, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.START).apply {
+                    setMargins(dp(16), dp(28), 0, 0)
+                })
+                val more = text("⋯", 28f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
+                    contentDescription = "更多视频操作"
+                }
+                frame.addView(more, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, dp(28), dp(16), 0)
+                })
+                more.setOnClickListener { itemActions(item) }
+                val dialog = immersiveDialog(frame)
+                activeViewerDialog = dialog
+                close.setOnClickListener { dialog.dismiss() }
+                dialog.setOnDismissListener {
+                    if (activeViewerDialog === dialog) activeViewerDialog = null
+                    playerView.player = null
+                    player.release()
+                }
+                player.setMediaItem(ExoMediaItem.fromUri(item.uri))
+                player.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        Toast.makeText(this@MainActivity, "视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                    }
+                })
+                player.prepare()
+                player.playWhenReady = true
+            } catch (_: Exception) {
+                createdPlayer?.release()
+                Toast.makeText(this, "无法打开视频，请检查文件权限或格式", Toast.LENGTH_LONG).show()
+            }
             return
         }
 
