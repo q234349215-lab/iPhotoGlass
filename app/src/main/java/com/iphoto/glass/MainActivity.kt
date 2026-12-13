@@ -1468,8 +1468,8 @@ class MainActivity : FragmentActivity() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val pin = input.text.toString()
-                if (pin.length < 6) {
-                    input.error = "密码至少需要 6 位"
+                if (pin.length !in 6..64) {
+                    input.error = "密码长度需要为 6 到 64 位"
                     return@setOnClickListener
                 }
                 val valid = if (first) {
@@ -1481,7 +1481,12 @@ class MainActivity : FragmentActivity() {
                 } else {
                     try {
                         val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
-                        salt.size == 16 && hashPin(pin, salt) == prefs.getString("pin_hash", null)
+                        val expected = prefs.getString("pin_hash", null) ?: ""
+                        val actual = if (salt.size == 16 && expected.length == 64) hashPin(pin, salt) else ""
+                        MessageDigest.isEqual(
+                            expected.toByteArray(Charsets.US_ASCII),
+                            actual.toByteArray(Charsets.US_ASCII)
+                        ) && actual.isNotEmpty()
                     } catch (_: Exception) {
                         false
                     }
@@ -1499,8 +1504,15 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun hashPin(pin: String, salt: ByteArray): String {
-        val spec = PBEKeySpec(pin.toCharArray(), salt, 120000, 256)
-        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded.joinToString("") { b -> "%02x".format(b) }
+        val password = pin.toCharArray()
+        val spec = PBEKeySpec(password, salt, 120000, 256)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded.joinToString("") { b -> "%02x".format(b) }
+        } finally {
+            spec.clearPassword()
+            password.fill('\u0000')
+        }
     }
     private fun hexToBytes(value: String): ByteArray = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
