@@ -227,8 +227,10 @@ class MainActivity : FragmentActivity() {
                 background = if (active) glassSurface(dp(25).toFloat(), true) else rippleSurface(dp(25).toFloat())
                 isClickable = true
                 isFocusable = true
+                contentDescription = label
             }
             b.addView(ImageView(this).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 setImageResource(icon)
                 setColorFilter(if (active) blue else muted)
                 layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
