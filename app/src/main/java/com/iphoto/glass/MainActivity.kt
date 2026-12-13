@@ -2084,9 +2084,7 @@ class MainActivity : FragmentActivity() {
         // Never silently replace a missing key while encrypted vault items still exist.
         // A newly generated key cannot decrypt those files and would make future imports
         // appear to succeed while leaving the existing vault permanently inaccessible.
-        val hasExistingVaultItems = vaultDir().listFiles()?.any {
-            it.isFile && it.extension.equals("ivault", ignoreCase = true)
-        } == true
+        val hasExistingVaultItems = VaultStoragePolicy.hasEncryptedVaultItems(vaultDir().listFiles())
         check(!hasExistingVaultItems) {
             "检测到已有隐藏相簿文件，但本机加密密钥不可用。为保护现有数据，已禁止生成新密钥；请先恢复原设备密钥或备份。"
         }
