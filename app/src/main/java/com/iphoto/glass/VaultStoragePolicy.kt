@@ -14,7 +14,16 @@ internal object VaultStoragePolicy {
     fun hasEncryptedVaultItems(files: Array<File>?): Boolean =
         files?.any(::isEncryptedVaultFile) == true
 
-    fun isSupportedMediaMime(mime: String): Boolean {
+    fun normalizeSupportedMediaMime(mime: String): String? {
+        // MIME type and subtype are case-insensitive; persist one canonical spelling.
+        val normalized = mime.lowercase(Locale.ROOT)
+        val separator = normalized.indexOf('/')
+        if (separator <= 0 || separator == normalized.lastIndex) return null
+        val type = normalized.substring(0, separator)
+        val subtype = normalized.substring(separator + 1)
+        if (type != "image" && type != "video") return null
+        // MIME subtypes are tokens; reject whitespace, controls and separators.
+        if (!subtype.all { it.isLetterOrDigit() && it.code < 128 || it in "!#    fun isSupportedMediaMime(mime: String): Boolean {
         val separator = mime.indexOf('/')
         if (separator <= 0 || separator == mime.lastIndex) return false
         val type = mime.substring(0, separator).lowercase(Locale.ROOT)
@@ -22,7 +31,12 @@ internal object VaultStoragePolicy {
         if (type != "image" && type != "video") return false
         // MIME subtypes are tokens; reject whitespace, controls and separators.
         return subtype.all { it.isLetterOrDigit() && it.code < 128 || it in "!#$&^_.+-" }
+    }^_.+-" }) return null
+        return normalized
     }
+
+    fun isSupportedMediaMime(mime: String): Boolean =
+        normalizeSupportedMediaMime(mime) != null
 
     fun expectedEncryptedSize(mimeByteCount: Int, plaintextSize: Long): Long {
         require(mimeByteCount in 1..255)
