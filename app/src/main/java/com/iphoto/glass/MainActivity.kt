@@ -1797,6 +1797,15 @@ class MainActivity : FragmentActivity() {
         try { prompt.authenticate(info) } catch (_: Exception) { pinDialog(false) { onSuccess() } }
     }
 
+    private fun changeVaultPin() {
+        authenticateVault {
+            pinDialog(true) {
+                Toast.makeText(this, "隐藏相簿密码已更新", Toast.LENGTH_SHORT).show()
+                renderPage()
+            }
+        }
+    }
+
     private fun pinDialog(first: Boolean, success: () -> Unit) {
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -2071,6 +2080,13 @@ class MainActivity : FragmentActivity() {
             startActivityForResult(intent, pickRequest)
         } }
         list.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
+        val changePin = Button(this).apply {
+            text = "更改隐藏相簿密码"
+            setOnClickListener { changeVaultPin() }
+        }
+        list.addView(changePin, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            setMargins(dp(16), 0, dp(16), dp(12))
+        })
         val files = vaultDir().listFiles()?.filter { it.isFile && it.extension == "ivault" }?.sortedByDescending { it.lastModified() } ?: emptyList()
         subtitle.text = "${files.size} 个已加密项目 · 正在读取项目类型…"
         if (files.isEmpty()) {
