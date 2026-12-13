@@ -27,6 +27,10 @@ import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import com.bumptech.glide.Glide
 import java.io.File
 import java.security.KeyStore
@@ -443,28 +447,36 @@ class MainActivity : FragmentActivity() {
 
     private fun openViewer(item: MediaItem) {
         if (item.isVideo) {
-            val player = android.widget.VideoView(this).apply {
+            val exoPlayer = ExoPlayer.Builder(this).build()
+            val playerView = PlayerView(this).apply {
+                useController = true
+                controllerAutoShow = true
+                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                setKeepContentOnPlayerReset(true)
+                setShutterBackgroundColor(Color.BLACK)
                 setBackgroundColor(Color.BLACK)
-                setVideoURI(item.uri)
-                val controller = android.widget.MediaController(this@MainActivity)
-                controller.setAnchorView(this)
-                setMediaController(controller)
+                // TextureView avoids SurfaceView overlay issues in dialog-hosted playback.
+                setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW)
+                player = exoPlayer
             }
             val dialog = AlertDialog.Builder(this)
-                .setView(player)
-                .setNegativeButton("关闭") { _, _ -> player.stopPlayback() }
+                .setView(playerView)
+                .setNegativeButton("关闭", null)
                 .create()
-            dialog.setOnDismissListener { player.stopPlayback() }
+            dialog.setOnDismissListener {
+                playerView.player = null
+                exoPlayer.release()
+            }
             dialog.show()
             dialog.window?.setLayout(-1, -1)
-            player.setOnPreparedListener { media ->
-                media.isLooping = false
-                player.start()
-            }
-            player.setOnErrorListener { _, _, _ ->
-                Toast.makeText(this, "视频无法播放，可能是格式或编码不受支持", Toast.LENGTH_LONG).show()
-                true
-            }
+            exoPlayer.setMediaItem(ExoMediaItem.fromUri(item.uri))
+            exoPlayer.addListener(object : Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    Toast.makeText(this@MainActivity, "视频解码失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                }
+            })
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
             return
         }
         val imageItems = allItems.filter { !it.isVideo }
