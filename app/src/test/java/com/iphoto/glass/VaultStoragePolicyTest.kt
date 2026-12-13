@@ -54,6 +54,11 @@ class VaultStoragePolicyTest {
         assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/"))
         assertFalse(VaultStoragePolicy.isSupportedMediaMime("/jpeg"))
         assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/jpeg\\n"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/jpeg\n"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/jpeg\t"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/jpeg/extra"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/jpe g"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/jpe\u00e9"))
         assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/*"))
     }
 
