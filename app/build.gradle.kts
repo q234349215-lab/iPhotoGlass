@@ -2,6 +2,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+val stableSigningPassword = System.getenv("IPHOTO_SIGNING_PASSWORD")
+
 android {
     namespace = "com.iphoto.glass"
     compileSdk = 35
@@ -11,6 +13,24 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
+    }
+    signingConfigs {
+        if (!stableSigningPassword.isNullOrBlank()) {
+            create("stable") {
+                storeFile = rootProject.file("signing/iphoto-signing.p12")
+                storeType = "pkcs12"
+                storePassword = stableSigningPassword
+                keyAlias = "iphoto"
+                keyPassword = stableSigningPassword
+            }
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            if (!stableSigningPassword.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
