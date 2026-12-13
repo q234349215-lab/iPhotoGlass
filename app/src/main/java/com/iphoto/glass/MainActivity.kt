@@ -963,17 +963,33 @@ class MainActivity : FragmentActivity() {
         more.setOnClickListener { itemActions(images[index]) }
         displayImage()
 
+        fun clampPhotoPan() {
+            val drawable = photo.drawable
+            if (drawable == null || photo.width <= 0 || photo.height <= 0) return
+            val intrinsicW = drawable.intrinsicWidth.coerceAtLeast(1).toFloat()
+            val intrinsicH = drawable.intrinsicHeight.coerceAtLeast(1).toFloat()
+            val fit = minOf(photo.width / intrinsicW, photo.height / intrinsicH)
+            val scaledW = intrinsicW * fit * photo.scaleX
+            val scaledH = intrinsicH * fit * photo.scaleY
+            val maxX = maxOf(0f, (scaledW - photo.width) / 2f)
+            val maxY = maxOf(0f, (scaledH - photo.height) / 2f)
+            photo.translationX = photo.translationX.coerceIn(-maxX, maxX)
+            photo.translationY = photo.translationY.coerceIn(-maxY, maxY)
+        }
         val scaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                val next = (photo.scaleX * detector.scaleFactor).coerceIn(1f, 5f)
+                val previous = photo.scaleX
+                val next = (previous * detector.scaleFactor).coerceIn(1f, 5f)
+                val factor = next / previous
                 photo.scaleX = next
                 photo.scaleY = next
                 if (next <= 1.01f) {
                     photo.translationX = 0f
                     photo.translationY = 0f
                 } else {
-                    photo.translationX += (detector.focusX - photo.width / 2f) * (1f - detector.scaleFactor)
-                    photo.translationY += (detector.focusY - photo.height / 2f) * (1f - detector.scaleFactor)
+                    photo.translationX = detector.focusX - (detector.focusX - photo.translationX) * factor
+                    photo.translationY = detector.focusY - (detector.focusY - photo.translationY) * factor
+                    clampPhotoPan()
                 }
                 return true
             }
@@ -998,6 +1014,7 @@ class MainActivity : FragmentActivity() {
                         val dy = event.y - lastY
                         photo.translationX += dx
                         photo.translationY += dy
+                        clampPhotoPan()
                         moved = moved || abs(event.x - downX) > dp(5) || abs(event.y - downY) > dp(5)
                     }
                     lastX = event.x; lastY = event.y
