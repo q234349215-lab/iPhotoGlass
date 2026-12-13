@@ -2002,7 +2002,7 @@ class MainActivity : FragmentActivity() {
                             val failures = prefs.getInt("vault_pin_failures", 0) + 1
                             val editor = prefs.edit().putInt("vault_pin_failures", failures)
                             if (failures >= 5) {
-                                val level = prefs.getInt("vault_pin_lock_level", 0).coerceAtMost(5)
+                                val level = prefs.getInt("vault_pin_lock_level", 0).coerceIn(0, 5)
                                 val lockMillis = 30_000L * (1L shl level)
                                 editor.putLong("vault_pin_lock_until", System.currentTimeMillis() + lockMillis)
                                     .putLong("vault_pin_lock_elapsed_until", SystemClock.elapsedRealtime() + lockMillis)
