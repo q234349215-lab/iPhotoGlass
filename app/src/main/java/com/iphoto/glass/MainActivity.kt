@@ -917,7 +917,7 @@ class MainActivity : FragmentActivity() {
                 ))
             }
             if (item.isVideo) columns.add(MediaStore.Video.VideoColumns.DURATION)
-            contentResolver.query(item.uri, columns, null, null, null)?.use { cursor ->
+            contentResolver.query(item.uri, columns.toTypedArray(), null, null, null)?.use { cursor ->
                 fun value(column: String): Int = cursor.getColumnIndex(column)
                 if (cursor.moveToFirst()) {
                     value(MediaStore.MediaColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { displayName = cursor.getString(it) ?: displayName }
@@ -968,7 +968,7 @@ class MainActivity : FragmentActivity() {
             row.addView(text(label, 12f, muted, true))
             row.addView(text(value, 15f, ink).apply {
                 setPadding(0, dp(4), 0, 0)
-                textIsSelectable = true
+                setTextIsSelectable(true)
             })
             panel.addView(row)
             val line = View(this).apply { setBackgroundColor(Color.rgb(230, 230, 235)) }
