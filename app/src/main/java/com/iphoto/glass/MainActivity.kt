@@ -48,7 +48,7 @@ import android.security.keystore.KeyProperties
 
 class MainActivity : FragmentActivity() {
     private data class MediaItem(val uri: Uri, val name: String, val date: Long, val isVideo: Boolean, val bucket: String)
-    private enum class Page { PHOTOS, ALBUMS, ALBUM_DETAIL, SEARCH, HIDDEN, FAVORITES }
+    private enum class Page { PHOTOS, ALBUMS, ALBUM_DETAIL, SEARCH, HIDDEN, FAVORITES, VIDEOS, SCREENSHOTS }
     private var page = Page.PHOTOS
     private var selectedAlbumName = ""
     private var selectedAlbumItems: List<MediaItem> = emptyList()
@@ -238,13 +238,15 @@ class MainActivity : FragmentActivity() {
         content.removeAllViews()
         title.text = when (page) {
             Page.PHOTOS -> "照片"; Page.ALBUMS -> "相簿"; Page.ALBUM_DETAIL -> "‹  $selectedAlbumName"; Page.SEARCH -> "搜索"
-            Page.HIDDEN -> "已隐藏"; Page.FAVORITES -> "个人收藏"
+            Page.HIDDEN -> "已隐藏"; Page.FAVORITES -> "个人收藏"; Page.VIDEOS -> "视频"; Page.SCREENSHOTS -> "屏幕截图"
         }
         subtitle.text = when (page) {
             Page.PHOTOS -> "${allItems.size} 个项目"; Page.ALBUMS -> "按相簿整理"
             Page.ALBUM_DETAIL -> "${selectedAlbumItems.size} 个项目"
-            Page.SEARCH -> "查找照片和视频"; Page.HIDDEN -> "端到端本地加密空间"
+            Page.SEARCH -> "查找照片和视频"; Page.HIDDEN -> "本地加密空间"
             Page.FAVORITES -> "你标记的美好瞬间"
+            Page.VIDEOS -> "${allItems.count { it.isVideo }} 个视频"
+            Page.SCREENSHOTS -> "设备中的屏幕截图"
         }
         search.visibility = if (page == Page.SEARCH) View.VISIBLE else View.GONE
         selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH) View.VISIBLE else View.GONE
@@ -257,6 +259,13 @@ class MainActivity : FragmentActivity() {
             else -> {
                 val filtered = when (page) {
                     Page.FAVORITES -> allItems.filter { isFavorite(it.uri) }
+                    Page.VIDEOS -> allItems.filter { it.isVideo }
+                    Page.SCREENSHOTS -> allItems.filter { item ->
+                        val name = item.name.lowercase(Locale.ROOT)
+                        val bucket = item.bucket.lowercase(Locale.ROOT)
+                        name.contains("screenshot") || name.contains("screen_shot") || name.contains("截屏") || name.contains("屏幕截图") ||
+                            bucket.contains("screenshot") || bucket.contains("截屏") || bucket.contains("屏幕截图")
+                    }
                     Page.SEARCH -> allItems.filter { it.name.contains(queryText, true) || it.bucket.contains(queryText, true) }
                     else -> allItems
                 }
@@ -279,7 +288,10 @@ class MainActivity : FragmentActivity() {
         section("我的相簿")
         val groups = allItems.groupBy { it.bucket }.toList().sortedByDescending { it.second.size }
         val utilityGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
-        listOf(Triple("♡", "个人收藏", Page.FAVORITES), Triple("🔒", "已隐藏", Page.HIDDEN)).forEach { (symbol, label, target) ->
+        listOf(
+            Triple("♡", "个人收藏", Page.FAVORITES), Triple("🔒", "已隐藏", Page.HIDDEN),
+            Triple("▶", "视频", Page.VIDEOS), Triple("▧", "屏幕截图", Page.SCREENSHOTS)
+        ).forEach { (symbol, label, target) ->
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
