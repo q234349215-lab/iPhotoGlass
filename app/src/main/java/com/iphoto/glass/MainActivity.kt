@@ -848,9 +848,11 @@ class MainActivity : FragmentActivity() {
                     else -> columns
                 }
                 if (nextColumns != columns) {
-                    columns = nextColumns
-                    gridLayout.spanCount = columns
-                    adapter.notifyDataSetChanged()
+                    recycler.post {
+                        columns = nextColumns
+                        gridLayout.spanCount = columns
+                        adapter.notifyDataSetChanged()
+                    }
                 }
             }
         })
