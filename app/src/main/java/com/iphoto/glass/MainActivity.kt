@@ -56,7 +56,7 @@ class MainActivity : FragmentActivity() {
     private var allItems = listOf<MediaItem>()
     private var recentlyDeletedItems = listOf<MediaItem>()
     private var queryText = ""
-    private lateinit var root: LinearLayout
+    private lateinit var root: FrameLayout
     private lateinit var content: LinearLayout
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -154,7 +154,8 @@ class MainActivity : FragmentActivity() {
         }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(246, 246, 250)) }
+        root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(246, 246, 250)) }
+        val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(14), dp(20), dp(6))
@@ -185,9 +186,10 @@ class MainActivity : FragmentActivity() {
         }
         header.addView(search, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(14) })
         search.addTextChangedListener(SimpleTextWatcher { queryText = it; renderPage() })
-        root.addView(header)
+        shell.addView(header)
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        shell.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(shell, FrameLayout.LayoutParams(-1, -1))
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -219,13 +221,13 @@ class MainActivity : FragmentActivity() {
             navItems[target] = b
             nav.addView(b)
         }
-        root.addView(nav, LinearLayout.LayoutParams(-1, dp(68)).apply { setMargins(dp(12), dp(4), dp(12), dp(12)) })
+        root.addView(nav, FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM).apply { setMargins(dp(12), dp(4), dp(12), dp(12)) })
         setContentView(root)
     }
 
     private fun glassSurface(radius: Float, selected: Boolean): android.graphics.drawable.Drawable {
-        val top = if (selected) Color.argb(246, 248, 251, 255) else Color.argb(235, 255, 255, 255)
-        val bottom = if (selected) Color.argb(220, 211, 229, 255) else Color.argb(205, 226, 232, 244)
+        val top = if (selected) Color.argb(218, 248, 251, 255) else Color.argb(184, 255, 255, 255)
+        val bottom = if (selected) Color.argb(194, 211, 229, 255) else Color.argb(158, 226, 232, 244)
         val base = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(top, bottom)
@@ -567,7 +569,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showAlbums() {
-        val scroller = ScrollView(this).apply { clipToPadding = false }
+        val scroller = ScrollView(this).apply {
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(86))
+        }
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(24))
@@ -819,6 +824,8 @@ class MainActivity : FragmentActivity() {
             setHasFixedSize(true)
             itemAnimator = null
             overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(0, 0, 0, dp(86))
+            clipToPadding = false
         }
         val adapter = GalleryAdapter(gridRows, { selectedItems.contains(it.uri) },
             { item -> if (selecting) { if (!selectedItems.add(item.uri)) selectedItems.remove(item.uri); renderPage() } else openViewer(item) },
