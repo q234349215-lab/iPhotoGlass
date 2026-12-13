@@ -1015,6 +1015,8 @@ class MainActivity : FragmentActivity() {
         var rotation = 0f
         var brightness = 0
         var contrast = 100
+        val filterNames = listOf("原色", "鲜明", "黑白", "暖色", "冷色", "复古")
+        var filterIndex = 0
         val cropRatios = listOf<Pair<String, Float?>>("原始" to null, "正方形" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f))
         var cropIndex = 0
         var cropPreview: android.graphics.Bitmap? = null
@@ -1036,6 +1038,13 @@ class MainActivity : FragmentActivity() {
             image.setImageBitmap(cropPreview ?: bitmap)
             image.scaleType = ImageView.ScaleType.FIT_CENTER
         }
+        val filterButton = Button(this).apply { text = "滤镜：原色" }
+        editor.addView(filterButton, LinearLayout.LayoutParams(-1, dp(44)))
+        filterButton.setOnClickListener {
+            filterIndex = (filterIndex + 1) % filterNames.size
+            text = "滤镜：${filterNames[filterIndex]}"
+            updatePreview()
+        }
         val brightnessLabel = text("亮度：0", 13f, ink, true)
         val brightnessBar = SeekBar(this).apply { max = 200; progress = 100 }
         val contrastLabel = text("对比度：100%", 13f, ink, true)
@@ -1054,10 +1063,26 @@ class MainActivity : FragmentActivity() {
                 0f, 0f, 0f, 1f, 0f
             ))
         }
+        fun filterColorMatrix(index: Int): android.graphics.ColorMatrix {
+            val matrix = when (index) {
+                1 -> floatArrayOf(1.18f, 0f, 0f, 0f, -12f, 0f, 1.18f, 0f, 0f, -12f, 0f, 0f, 1.18f, 0f, -12f, 0f, 0f, 0f, 1f, 0f)
+                2 -> floatArrayOf(0.299f, 0.587f, 0.114f, 0f, 0f, 0.299f, 0.587f, 0.114f, 0f, 0f, 0.299f, 0.587f, 0.114f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)
+                3 -> floatArrayOf(1.08f, 0f, 0f, 0f, 10f, 0f, 1.00f, 0f, 0f, 3f, 0f, 0f, 0.88f, 0f, -8f, 0f, 0f, 0f, 1f, 0f)
+                4 -> floatArrayOf(0.92f, 0f, 0f, 0f, -5f, 0f, 1.02f, 0f, 0f, 0f, 0f, 0f, 1.12f, 0f, 8f, 0f, 0f, 0f, 1f, 0f)
+                5 -> floatArrayOf(1.05f, 0.02f, 0f, 0f, 8f, 0f, 0.98f, 0f, 0f, 2f, 0f, 0f, 0.82f, 0f, -12f, 0f, 0f, 0f, 1f, 0f)
+                else -> android.graphics.ColorMatrix().array
+            }
+            return android.graphics.ColorMatrix(matrix)
+        }
+        fun combinedColorMatrix(bright: Int, contrastPercent: Int, selectedFilter: Int): android.graphics.ColorMatrix {
+            return android.graphics.ColorMatrix(colorMatrix(bright, contrastPercent)).apply {
+                postConcat(filterColorMatrix(selectedFilter))
+            }
+        }
         fun updatePreview() {
             brightnessLabel.text = "亮度：${brightness}"
             contrastLabel.text = "对比度：${contrast}%"
-            image.colorFilter = android.graphics.ColorMatrixColorFilter(colorMatrix(brightness, contrast))
+            image.colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, filterIndex))
         }
         brightnessBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { brightness = progress - 100; updatePreview() }
@@ -1084,6 +1109,7 @@ class MainActivity : FragmentActivity() {
                 val saveRotation = rotation
                 val saveBrightness = brightness
                 val saveContrast = contrast
+                val saveFilter = filterIndex
                 val saveCropRatio = cropRatios[cropIndex].second
                 mediaExecutor.execute {
                     var source: android.graphics.Bitmap? = null
@@ -1101,7 +1127,7 @@ class MainActivity : FragmentActivity() {
                             android.graphics.Bitmap.createBitmap(source!!.width, source!!.height, android.graphics.Bitmap.Config.ARGB_8888).also { destination ->
                                 val canvas = android.graphics.Canvas(destination)
                                 val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
-                                    colorFilter = android.graphics.ColorMatrixColorFilter(colorMatrix(saveBrightness, saveContrast))
+                                    colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(saveBrightness, saveContrast, saveFilter))
                                 }
                                 canvas.drawBitmap(source!!, 0f, 0f, paint)
                                 adjusted = destination
