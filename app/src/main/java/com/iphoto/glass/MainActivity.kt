@@ -62,6 +62,7 @@ class MainActivity : FragmentActivity() {
     private var selecting = false
     private val pickRequest = 701
     private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val navItems = linkedMapOf<Page, LinearLayout>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,12 +83,12 @@ class MainActivity : FragmentActivity() {
         }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(245,245,247)) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(242,242,247)) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(8))
         }
-        title = text("照片", 30f, ink, true)
+        title = text("照片", 34f, ink, true)
         subtitle = text("整理你的美好瞬间", 13f, muted)
         header.addView(title)
         header.addView(subtitle)
@@ -108,19 +109,25 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(8), dp(4), dp(8))
-            background = rounded(Color.WHITE, dp(22).toFloat())
-            elevation = dp(8).toFloat()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(238, 255, 255, 255))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.argb(180, 255, 255, 255))
+            }
+            elevation = dp(12).toFloat()
         }
+        navItems.clear()
         listOf(
             Triple("▦", "照片", Page.PHOTOS), Triple("▤", "相簿", Page.ALBUMS),
-            Triple("⌕", "搜索", Page.SEARCH), Triple("♡", "收藏", Page.FAVORITES),
+            Triple("♡", "收藏", Page.FAVORITES), Triple("⌕", "搜索", Page.SEARCH),
             Triple("◉", "隐藏", Page.HIDDEN)
         ).forEach { (icon, label, target) ->
             val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)) }
-            b.addView(text(icon, 21f, blue))
-            b.addView(text(label, 10f, muted))
+            b.addView(text(icon, 21f, if (target == page) blue else muted, target == page))
+            b.addView(text(label, 10f, if (target == page) blue else muted, target == page))
             b.layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             b.setOnClickListener { navigate(target) }
+            navItems[target] = b
             nav.addView(b)
         }
         root.addView(nav, LinearLayout.LayoutParams(-1, dp(62)).apply { setMargins(dp(10), dp(4), dp(10), dp(8)) })
@@ -133,9 +140,15 @@ class MainActivity : FragmentActivity() {
 
     private fun navigate(target: Page) {
         page = target
-        if (target == Page.HIDDEN) {
-            authenticateVault { renderPage() }
-        } else renderPage()
+        navItems.forEach { (key, view) ->
+            val active = key == target
+            (view.getChildAt(0) as? TextView)?.apply {
+                setTextColor(if (active) blue else muted)
+                setTypeface(typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            }
+            (view.getChildAt(1) as? TextView)?.setTextColor(if (active) blue else muted)
+        }
+        if (target == Page.HIDDEN) authenticateVault { renderPage() } else renderPage()
     }
 
     private fun hasMediaPermission(): Boolean {
