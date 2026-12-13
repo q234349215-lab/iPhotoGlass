@@ -1416,7 +1416,18 @@ class MainActivity : FragmentActivity() {
         overlay.setTag(dialog)
         dialog.setOnDismissListener {
             if (activeViewerDialog === dialog) activeViewerDialog = null
+            // Stop view-owned work before detaching the viewer so callbacks cannot
+            // keep animating or retaining the Activity after the dialog is closed.
+            photo.animate().cancel()
+            photo.setOnTouchListener(null)
+            photo.setImageDrawable(null)
+            photo.contentDescription = null
+            photo.translationX = 0f
+            photo.translationY = 0f
+            photo.scaleX = 1f
+            photo.scaleY = 1f
             Glide.with(photo).clear(photo)
+            strip.stopScroll()
             strip.adapter = null
         }
     }
