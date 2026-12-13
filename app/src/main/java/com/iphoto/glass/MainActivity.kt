@@ -930,6 +930,7 @@ class MainActivity : FragmentActivity() {
             val player = ExoPlayer.Builder(this).build()
             val playerView = PlayerView(this).apply {
                 useController = true
+                keepScreenOn = true
                 controllerAutoShow = true
                 controllerShowTimeoutMs = 3500
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
@@ -1994,6 +1995,7 @@ class MainActivity : FragmentActivity() {
                         val player = ExoPlayer.Builder(this).build()
                         val playerView = PlayerView(this).apply {
                             useController = true
+                            keepScreenOn = true
                             controllerAutoShow = true
                             controllerShowTimeoutMs = 3500
                             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
