@@ -44,8 +44,10 @@ import android.security.keystore.KeyProperties
 
 class MainActivity : FragmentActivity() {
     private data class MediaItem(val uri: Uri, val name: String, val date: Long, val isVideo: Boolean, val bucket: String)
-    private enum class Page { PHOTOS, ALBUMS, SEARCH, HIDDEN, FAVORITES }
+    private enum class Page { PHOTOS, ALBUMS, ALBUM_DETAIL, SEARCH, HIDDEN, FAVORITES }
     private var page = Page.PHOTOS
+    private var selectedAlbumName = ""
+    private var selectedAlbumItems: List<MediaItem> = emptyList()
     private var allItems = listOf<MediaItem>()
     private var queryText = ""
     private lateinit var root: LinearLayout
@@ -217,19 +219,22 @@ class MainActivity : FragmentActivity() {
     private fun renderPage() {
         content.removeAllViews()
         title.text = when (page) {
-            Page.PHOTOS -> "照片"; Page.ALBUMS -> "相簿"; Page.SEARCH -> "搜索"
+            Page.PHOTOS -> "照片"; Page.ALBUMS -> "相簿"; Page.ALBUM_DETAIL -> "‹  $selectedAlbumName"; Page.SEARCH -> "搜索"
             Page.HIDDEN -> "已隐藏"; Page.FAVORITES -> "个人收藏"
         }
         subtitle.text = when (page) {
             Page.PHOTOS -> "${allItems.size} 个项目"; Page.ALBUMS -> "按相簿整理"
+            Page.ALBUM_DETAIL -> "${selectedAlbumItems.size} 个项目"
             Page.SEARCH -> "查找照片和视频"; Page.HIDDEN -> "端到端本地加密空间"
             Page.FAVORITES -> "你标记的美好瞬间"
         }
         search.visibility = if (page == Page.SEARCH) View.VISIBLE else View.GONE
         selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH) View.VISIBLE else View.GONE
+        title.setOnClickListener { if (page == Page.ALBUM_DETAIL) navigate(Page.ALBUMS) }
         selectButton.text = if (selecting) "完成" else "选择"
         when (page) {
             Page.ALBUMS -> showAlbums()
+            Page.ALBUM_DETAIL -> showGrid(selectedAlbumItems)
             Page.HIDDEN -> showVault()
             else -> {
                 val filtered = when (page) {
@@ -282,7 +287,14 @@ class MainActivity : FragmentActivity() {
                 orientation = LinearLayout.VERTICAL
                 background = rounded(Color.rgb(246,246,250), dp(16).toFloat())
                 clipToOutline = true
-                setOnClickListener { showGrid(items) }
+                setOnClickListener {
+                    selectedAlbumName = name.ifBlank { "未命名相簿" }
+                    selectedAlbumItems = items
+                    page = Page.ALBUM_DETAIL
+                    selecting = false
+                    selectedItems.clear()
+                    renderPage()
+                }
             }
             val cover = preview(items.first().uri, -1, dp(142))
             cover.layoutParams = LinearLayout.LayoutParams(-1, dp(142))
