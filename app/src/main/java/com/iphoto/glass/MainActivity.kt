@@ -1834,9 +1834,18 @@ class MainActivity : FragmentActivity() {
     private fun shareSelected(items: List<MediaItem>) {
         val uris = items.filter { selectedItems.contains(it.uri) }.map { it.uri }
         if (uris.isEmpty()) return
-        val mimeTypes = uris.mapNotNull { contentResolver.getType(it) }
-        val topLevelTypes = mimeTypes.mapNotNull { it.substringBefore('/').takeIf(String::isNotBlank) }.distinct()
-        val shareType = if (topLevelTypes.size == 1) "${topLevelTypes.first()}/*" else "*/*"
+        // Use a narrowed chooser type only when every selected URI reports a valid,
+        // compatible image/video MIME type. Unknown URIs must not be silently ignored.
+        val mimeTypes = uris.map { contentResolver.getType(it) }
+        val topLevelTypes = mimeTypes.mapNotNull { mime ->
+            mime?.takeIf { '/' in it }?.substringBefore('/')?.takeIf(String::isNotBlank)
+        }.distinct()
+        val shareType = if (
+            mimeTypes.size == uris.size &&
+            mimeTypes.all { it != null && '/' in it } &&
+            topLevelTypes.size == 1 &&
+            topLevelTypes.first() in setOf("image", "video")
+        ) "${topLevelTypes.first()}/*" else "*/*"
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType(shareType)
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
