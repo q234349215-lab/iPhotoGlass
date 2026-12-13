@@ -25,6 +25,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -58,6 +60,7 @@ class MainActivity : FragmentActivity() {
     private val selectedItems = linkedSetOf<Uri>()
     private var selecting = false
     private val pickRequest = 701
+    private val mediaExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -159,11 +162,14 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun refreshMedia() {
-        val items = mutableListOf<MediaItem>()
-        readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, items)
-        if (Build.VERSION.SDK_INT >= 29) readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, items)
-        allItems = items.sortedByDescending { it.date }
-        renderPage()
+        subtitle.text = "正在整理照片…"
+        mediaExecutor.execute {
+            val items = mutableListOf<MediaItem>()
+            readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, items)
+            if (Build.VERSION.SDK_INT >= 29) readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, items)
+            val result = items.sortedByDescending { it.date }
+            runOnUiThread { allItems = result; renderPage() }
+        }
     }
 
     private fun readCollection(collection: Uri, video: Boolean, output: MutableList<MediaItem>) {
@@ -232,47 +238,30 @@ class MainActivity : FragmentActivity() {
         if (selecting) {
             val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4)) }
             bar.addView(text("已选 ${selectedItems.size} 项", 14f, ink, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-            val all = Button(this).apply { text = "全选"; setOnClickListener { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() } }
-            val fav = Button(this).apply { text = "收藏"; setOnClickListener { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection(); Toast.makeText(this@MainActivity, "已更新收藏", Toast.LENGTH_SHORT).show() } }
-            val share = Button(this).apply { text = "分享"; setOnClickListener { shareSelected(items) } }
-            val trash = Button(this).apply { text = "删除"; setOnClickListener { trashSelected() } }
-            val done = Button(this).apply { text = "完成"; setOnClickListener { exitSelection() } }
-            bar.addView(all); bar.addView(fav); bar.addView(share); bar.addView(trash); bar.addView(done)
+            fun action(label: String, click: () -> Unit) { bar.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(blue); gravity = Gravity.CENTER; setPadding(dp(5), dp(8), dp(5), dp(8)); setOnClickListener { click() } }) }
+            action("全选") { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() }
+            action("收藏") { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection() }
+            action("分享") { shareSelected(items) }
+            action("删除") { trashSelected() }
+            action("完成") { exitSelection() }
             content.addView(bar)
         }
-        val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply { columnCount = columns; setPadding(dp(2), dp(2), dp(2), dp(8)) }
-        val width = (resources.displayMetrics.widthPixels - dp(4)) / columns
-        var currentDay = ""
-        items.forEach { item ->
-            val day = SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(Date(item.date * 1000L))
-            if (day != currentDay) {
-                currentDay = day
-                val heading = text(day, 14f, ink, true).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0) }
-                val headingParams = GridLayout.LayoutParams().apply { this.width = width * columns; height = dp(36); columnSpec = GridLayout.spec(0, columns) }
-                grid.addView(heading, headingParams)
+        val gridRows = PhotoGridAdapter.rows(items)
+        val recycler = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MainActivity, columns).apply {
+                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int = if (gridRows[position] is PhotoGridAdapter.Row.Header) columns else 1
+                }
             }
-            val cell = FrameLayout(this).apply {
-                layoutParams = ViewGroup.LayoutParams(width, width)
-                addView(preview(item.uri, width, width))
-                if (item.isVideo) addView(text("▶", 18f, Color.WHITE, true).apply {
-                    setShadowLayer(4f, 1f, 1f, Color.BLACK)
-                    layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0,0,dp(8),dp(6)) }
-                })
-                if (selectedItems.contains(item.uri)) addView(text("✓", 14f, Color.WHITE, true).apply {
-                    gravity = Gravity.CENTER
-                    background = rounded(blue, dp(20).toFloat())
-                    layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END).apply { setMargins(0,dp(6),dp(6),0) }
-                })
-                setOnClickListener { if (selecting) { if (!selectedItems.add(item.uri)) selectedItems.remove(item.uri); renderPage() } else openViewer(item) }
-                setOnLongClickListener { if (!selecting) selecting = true; selectedItems.add(item.uri); renderPage(); true }
-            }
-            grid.addView(cell)
+            setHasFixedSize(true)
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
-        scroll.addView(grid); content.addView(scroll)
-        if (items.isEmpty()) {
-            content.addView(text(if (page == Page.HIDDEN) "暂无隐藏项目" else "这里还没有内容", 15f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
-        }
+        recycler.adapter = PhotoGridAdapter(gridRows, { selectedItems.contains(it.uri) },
+            { item -> if (selecting) { if (!selectedItems.add(item.uri)) selectedItems.remove(item.uri); renderPage() } else openViewer(item) },
+            { item -> if (!selecting) selecting = true; selectedItems.add(item.uri); renderPage() })
+        content.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (items.isEmpty()) content.addView(text("这里还没有内容", 15f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
     }
 
     private fun preview(uri: Uri, w: Int, h: Int): ImageView {
