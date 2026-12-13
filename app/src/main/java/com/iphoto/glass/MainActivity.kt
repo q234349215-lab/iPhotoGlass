@@ -1129,6 +1129,8 @@ class MainActivity : FragmentActivity() {
             image.setImageBitmap(bitmap)
             image.scaleType = ImageView.ScaleType.FIT_CENTER
         }
+        val resetButton = Button(this).apply { text = "重置所有调整" }
+        editor.addView(resetButton, LinearLayout.LayoutParams(-1, dp(40)))
         val filterButton = Button(this).apply { text = "滤镜：原色" }
         editor.addView(filterButton, LinearLayout.LayoutParams(-1, dp(44)))
         val brightnessLabel = text("亮度：0", 13f, ink, true)
@@ -1186,6 +1188,22 @@ class MainActivity : FragmentActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
         updatePreview()
+        resetButton.setOnClickListener {
+            rotation = 0f
+            brightness = 0
+            contrast = 100
+            filterIndex = 0
+            cropIndex = 0
+            image.rotation = 0f
+            cropOverlay.rotation = 0f
+            cropOverlay.setCropRatio(null)
+            cropButton.text = "裁剪比例：原始"
+            filterButton.text = "滤镜：原色"
+            brightnessBar.progress = 100
+            contrastBar.progress = 100
+            updatePreview()
+            Toast.makeText(this, "已重置全部编辑调整", Toast.LENGTH_SHORT).show()
+        }
 
         val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(editor)
             .setNegativeButton("取消", null).setNeutralButton("旋转 90°", null)
