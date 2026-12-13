@@ -2286,6 +2286,9 @@ class MainActivity : FragmentActivity() {
             try {
                 val decrypted = decryptVaultToTemp(file, generation) { mime = it }
                 temp = decrypted
+                if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                    throw java.io.InterruptedIOException("隐藏相簿打开任务已取消")
+                }
                 if (mime.startsWith("video/")) {
                     val ext = when (mime.substringAfter("/", "")) {
                         "quicktime" -> "mov"
@@ -2304,6 +2307,11 @@ class MainActivity : FragmentActivity() {
                     bitmap = BitmapFactory.decodeFile(decrypted.absolutePath)
                     decrypted.delete()
                     temp = null
+                    if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                        bitmap?.recycle()
+                        bitmap = null
+                        throw java.io.InterruptedIOException("隐藏相簿预览已取消")
+                    }
                 }
             } catch (e: Exception) {
                 failure = e
