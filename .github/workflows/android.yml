@@ -23,7 +23,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare stable signing key
+        env:
+          IPHOTO_SIGNING_PASSWORD: ${{ secrets.IPHOTO_SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$IPHOTO_SIGNING_PASSWORD" ]; then
+            base64 --decode signing/iphoto-signing.p12.base64 > signing/iphoto-signing.p12
+            chmod 600 signing/iphoto-signing.p12
+          fi
       - name: Build debug APK
+        env:
+          IPHOTO_SIGNING_PASSWORD: ${{ secrets.IPHOTO_SIGNING_PASSWORD }}
         run: gradle assembleDebug --no-daemon
       - name: Upload APK
         uses: actions/upload-artifact@v4
