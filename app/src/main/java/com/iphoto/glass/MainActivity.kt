@@ -869,24 +869,55 @@ class MainActivity : FragmentActivity() {
         var rotation = 0f
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
         val preview = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(image, FrameLayout.LayoutParams(-1, -1)) }
-        val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(preview).setNegativeButton("取消", null).setNeutralButton("旋转 90°", null).setPositiveButton("保存副本", null).create()
+        val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(preview).setNegativeButton("取消", null).setNeutralButton("旋转 90°", null).setPositiveButton("保存原图质量副本", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                try {
-                    val matrix = android.graphics.Matrix().apply { postRotate(rotation) }
-                    val output = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-                    val values = android.content.ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, "Edited_" + System.currentTimeMillis() + ".jpg")
-                        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                        if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/iPhotoGlass/Edited")
+                val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                saveButton.isEnabled = false
+                saveButton.text = "正在保存…"
+                Toast.makeText(this, "正在以原始分辨率处理照片，请稍候", Toast.LENGTH_SHORT).show()
+                val saveRotation = rotation
+                mediaExecutor.execute {
+                    var source: android.graphics.Bitmap? = null
+                    var output: android.graphics.Bitmap? = null
+                    var target: Uri? = null
+                    var failure: String? = null
+                    try {
+                        source = contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it) }
+                            ?: throw IllegalStateException("无法读取原始照片")
+                        val matrix = android.graphics.Matrix().apply { postRotate(saveRotation) }
+                        output = if (saveRotation == 0f) source else android.graphics.Bitmap.createBitmap(source!!, 0, 0, source!!.width, source!!.height, matrix, true)
+                        val values = android.content.ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, "Edited_" + System.currentTimeMillis() + ".jpg")
+                            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/iPhotoGlass/Edited")
+                        }
+                        target = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                            ?: throw IllegalStateException("无法创建保存文件")
+                        val saved = contentResolver.openOutputStream(target!!)?.use { output!!.compress(android.graphics.Bitmap.CompressFormat.JPEG, 96, it) } == true
+                        if (!saved) throw IllegalStateException("写入失败")
+                    } catch (_: OutOfMemoryError) {
+                        failure = "照片分辨率过高，设备内存不足；原图未被修改"
+                    } catch (e: Exception) {
+                        failure = e.message ?: "未知错误"
+                    } finally {
+                        if (output != null && output !== source && !output!!.isRecycled) output!!.recycle()
+                        if (source != null && !source!!.isRecycled) source!!.recycle()
+                        if (failure != null && target != null) try { contentResolver.delete(target!!, null, null) } catch (_: Exception) { }
                     }
-                    val target = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("无法创建保存文件")
-                    val saved = contentResolver.openOutputStream(target)?.use { output.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) } == true
-                    output.recycle()
-                    if (!saved) { contentResolver.delete(target, null, null); throw IllegalStateException("写入失败") }
-                    Toast.makeText(this, "已保存编辑副本", Toast.LENGTH_SHORT).show(); refreshMedia(); dialog.dismiss()
-                } catch (e: Exception) { Toast.makeText(this, "保存失败：" + (e.message ?: "未知错误"), Toast.LENGTH_LONG).show() }
+                    runOnUiThread {
+                        if (failure == null) {
+                            Toast.makeText(this, "已保存原始分辨率编辑副本", Toast.LENGTH_SHORT).show()
+                            refreshMedia()
+                            dialog.dismiss()
+                        } else {
+                            saveButton.isEnabled = true
+                            saveButton.text = "保存原图质量副本"
+                            Toast.makeText(this, "保存失败：$failure", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
             }
         }
         dialog.setOnDismissListener { if (!bitmap.isRecycled) bitmap.recycle() }
