@@ -224,8 +224,9 @@ class MainActivity : FragmentActivity() {
             val all = Button(this).apply { text = "全选"; setOnClickListener { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() } }
             val fav = Button(this).apply { text = "收藏"; setOnClickListener { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection(); Toast.makeText(this@MainActivity, "已更新收藏", Toast.LENGTH_SHORT).show() } }
             val share = Button(this).apply { text = "分享"; setOnClickListener { shareSelected(items) } }
+            val trash = Button(this).apply { text = "删除"; setOnClickListener { trashSelected() } }
             val done = Button(this).apply { text = "完成"; setOnClickListener { exitSelection() } }
-            bar.addView(all); bar.addView(fav); bar.addView(share); bar.addView(done)
+            bar.addView(all); bar.addView(fav); bar.addView(share); bar.addView(trash); bar.addView(done)
             content.addView(bar)
         }
         val scroll = ScrollView(this)
@@ -301,6 +302,21 @@ class MainActivity : FragmentActivity() {
         selecting = false
         selectedItems.clear()
         renderPage()
+    }
+
+    private fun trashSelected() {
+        val uris = selectedItems.toList()
+        if (uris.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val request = MediaStore.createTrashRequest(contentResolver, uris, true)
+                startIntentSenderForResult(request.intentSender, 702, null, 0, 0, 0)
+            } catch (e: Exception) {
+                Toast.makeText(this, "无法请求系统删除确认：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, "当前 Android 版本暂不支持系统最近删除确认", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun shareSelected(items: List<MediaItem>) {
@@ -445,6 +461,10 @@ class MainActivity : FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == pickRequest && resultCode == RESULT_OK) data?.data?.let { importToVault(it) }
+        if (requestCode == 702) {
+            exitSelection()
+            refreshMedia()
+        }
     }
 
     private class SimpleTextWatcher(val changed: (String) -> Unit) : android.text.TextWatcher {
