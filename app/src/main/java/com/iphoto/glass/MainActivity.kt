@@ -79,7 +79,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        cacheDir.listFiles()?.filter { it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_") }?.forEach { it.delete() }
+        val staleBefore = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        cacheDir.listFiles()?.filter {
+            (it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")) &&
+                it.lastModified() < staleBefore
+        }?.forEach { it.delete() }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
