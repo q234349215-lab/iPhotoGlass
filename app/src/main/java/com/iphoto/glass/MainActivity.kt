@@ -2214,6 +2214,31 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun copyVaultPlaybackFile(source: File, destination: File, generation: Long) {
+        try {
+            source.inputStream().buffered().use { input ->
+                destination.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                            throw java.io.InterruptedIOException("隐藏视频准备任务已取消")
+                        }
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.flush()
+                }
+            }
+            if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                throw java.io.InterruptedIOException("隐藏视频准备任务已取消")
+            }
+        } catch (e: Exception) {
+            destination.delete()
+            throw e
+        }
+    }
+
     private fun decryptVaultToTemp(file: File, generation: Long, mimeOut: (String) -> Unit): File {
         val temp = File(cacheDir, "vault_preview_${java.util.UUID.randomUUID()}.bin")
         try {
@@ -2299,8 +2324,11 @@ class MainActivity : FragmentActivity() {
                     }
                     playable = File(cacheDir, "vault_play_${java.util.UUID.randomUUID()}.$ext")
                     if (!decrypted.renameTo(playable!!)) {
-                        decrypted.copyTo(playable!!, overwrite = true)
+                        copyVaultPlaybackFile(decrypted, playable!!, generation)
                         decrypted.delete()
+                    }
+                    if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                        throw java.io.InterruptedIOException("隐藏视频准备任务已取消")
                     }
                     temp = playable
                 } else {
