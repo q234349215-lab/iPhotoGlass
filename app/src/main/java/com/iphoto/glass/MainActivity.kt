@@ -2081,6 +2081,15 @@ class MainActivity : FragmentActivity() {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey("iphoto_vault_key", null) as? SecretKey)?.let { return it }
         check(createIfMissing) { "本机隐藏相簿加密密钥不可用。为避免误生成新密钥，已停止解密。" }
+        // Never silently replace a missing key while encrypted vault items still exist.
+        // A newly generated key cannot decrypt those files and would make future imports
+        // appear to succeed while leaving the existing vault permanently inaccessible.
+        val hasExistingVaultItems = vaultDir().listFiles()?.any {
+            it.isFile && it.extension.equals("ivault", ignoreCase = true)
+        } == true
+        check(!hasExistingVaultItems) {
+            "检测到已有隐藏相簿文件，但本机加密密钥不可用。为保护现有数据，已禁止生成新密钥；请先恢复原设备密钥或备份。"
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(KeyGenParameterSpec.Builder("iphoto_vault_key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build())
