@@ -28,14 +28,17 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Prepare stable signing key
+        id: signing
         env:
           IPHOTO_SIGNING_PASSWORD: ${{ secrets.IPHOTO_SIGNING_PASSWORD }}
         run: |
           if [ -n "$IPHOTO_SIGNING_PASSWORD" ]; then
             base64 --decode signing/iphoto-signing.p12.base64 > signing/iphoto-signing.p12
             chmod 600 signing/iphoto-signing.p12
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Stable APK signing is enabled."
           else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::warning::IPHOTO_SIGNING_PASSWORD is not configured; this APK uses temporary debug signing."
           fi
       - name: Build debug APK
@@ -43,6 +46,7 @@ jobs:
           IPHOTO_SIGNING_PASSWORD: ${{ secrets.IPHOTO_SIGNING_PASSWORD }}
         run: gradle assembleDebug --no-daemon
       - name: Upload APK
+        if: steps.signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: iPhotoGlass-debug-apk
