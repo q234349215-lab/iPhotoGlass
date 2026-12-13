@@ -84,13 +84,13 @@ class MainActivity : FragmentActivity() {
         }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(242,242,247)) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(8))
+            setPadding(dp(20), dp(14), dp(20), dp(6))
         }
-        title = text("照片", 34f, ink, true)
-        subtitle = text("整理你的美好瞬间", 13f, muted)
+        title = text("照片", 36f, ink, true)
+        subtitle = text(" ", 13f, muted)
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         selectButton = text("选择", 15f, blue, true).apply {
@@ -142,7 +142,7 @@ class MainActivity : FragmentActivity() {
             navItems[target] = b
             nav.addView(b)
         }
-        root.addView(nav, LinearLayout.LayoutParams(-1, dp(62)).apply { setMargins(dp(10), dp(4), dp(10), dp(8)) })
+        root.addView(nav, LinearLayout.LayoutParams(-1, dp(64)).apply { setMargins(dp(12), dp(4), dp(12), dp(12)) })
         setContentView(root)
     }
 
@@ -243,39 +243,70 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showAlbums() {
-        val scroller = ScrollView(this)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(16)) }
+        val scroller = ScrollView(this).apply { clipToPadding = false }
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(24))
+        }
+        fun section(label: String) {
+            list.addView(text(label, 22f, ink, true).apply {
+                setPadding(dp(2), dp(14), 0, dp(12))
+            })
+        }
+        section("我的相簿")
         val groups = allItems.groupBy { it.bucket }.toList().sortedByDescending { it.second.size }
-        val utilityRows = listOf(
-            Triple("♡", "个人收藏", Page.FAVORITES),
-            Triple("🔒", "已隐藏", Page.HIDDEN)
-        )
-        utilityRows.forEach { (icon, label, target) ->
-            val utility = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = rounded(Color.WHITE, dp(16).toFloat())
+        val utilityGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
+        listOf(Triple("♡", "个人收藏", Page.FAVORITES), Triple("🔒", "已隐藏", Page.HIDDEN)).forEach { (symbol, label, target) ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(14), dp(10), dp(14))
+                background = rounded(Color.rgb(246,246,250), dp(16).toFloat())
+                setOnClickListener { navigate(target) }
             }
-            utility.addView(text(icon, 22f, blue, true))
-            utility.addView(text(label, 15f, ink, true), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
-            utility.addView(text("›", 24f, muted))
-            utility.setOnClickListener { navigate(target) }
-            list.addView(utility, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(8) })
+            tile.addView(text(symbol, 25f, blue, true))
+            tile.addView(text(label, 15f, ink, true), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
+            tile.addView(text("›", 23f, muted))
+            val params = GridLayout.LayoutParams().apply {
+                width = 0; height = dp(62)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            }
+            utilityGrid.addView(tile, params)
         }
+        list.addView(utilityGrid)
+        section("相簿")
+        val albumGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         groups.forEach { (name, items) ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(Color.WHITE, dp(16).toFloat())
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(Color.rgb(246,246,250), dp(16).toFloat())
+                clipToOutline = true
+                setOnClickListener { showGrid(items) }
             }
-            row.addView(preview(items.first().uri, dp(64), dp(64)))
-            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-            labels.addView(text(name.ifBlank { "未命名相簿" }, 16f, ink, true))
-            labels.addView(text("${items.size} 个项目", 12f, muted))
-            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            row.setOnClickListener { showGrid(items) }
-            list.addView(row, LinearLayout.LayoutParams(-1, dp(88)).apply { bottomMargin = dp(8) })
+            val cover = preview(items.first().uri, -1, dp(142))
+            cover.layoutParams = LinearLayout.LayoutParams(-1, dp(142))
+            tile.addView(cover)
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(9), dp(8), dp(11))
+            }
+            labels.addView(text(name.ifBlank { "未命名相簿" }, 15f, ink, true))
+            labels.addView(text("${items.size} 张照片和视频", 12f, muted))
+            tile.addView(labels)
+            val params = GridLayout.LayoutParams().apply {
+                width = 0; height = -2
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(4), dp(4), dp(4), dp(8))
+            }
+            albumGrid.addView(tile, params)
         }
-        scroller.addView(list); content.addView(scroller)
+        list.addView(albumGrid)
+        if (groups.isEmpty()) {
+            list.addView(text("还没有相簿", 14f, muted).apply { setPadding(dp(4), dp(8), 0, dp(20)) })
+        }
+        scroller.addView(list)
+        content.addView(scroller)
     }
 
     private fun showGrid(items: List<MediaItem>) {
