@@ -2573,8 +2573,10 @@ class MainActivity : FragmentActivity() {
                         Toast.makeText(this, "无法准备视频文件", Toast.LENGTH_SHORT).show()
                         return@runOnUiThread
                     }
+                    var createdPlayer: ExoPlayer? = null
                     try {
                         val player = ExoPlayer.Builder(this).build()
+                        createdPlayer = player
                         val playerView = PlayerView(this).apply {
                             useController = true
                             keepScreenOn = true
@@ -2618,6 +2620,7 @@ class MainActivity : FragmentActivity() {
                         player.prepare()
                         player.playWhenReady = true
                     } catch (_: Exception) {
+                        createdPlayer?.release()
                         playbackFile.delete()
                         Toast.makeText(this, "无法打开隐藏视频", Toast.LENGTH_SHORT).show()
                     }
