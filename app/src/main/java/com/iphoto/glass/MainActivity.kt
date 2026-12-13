@@ -1466,6 +1466,7 @@ class MainActivity : FragmentActivity() {
             .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
             .setView(input).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
         dialog.setOnShowListener {
+            dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val pin = input.text.toString()
                 if (pin.length !in 6..64) {
