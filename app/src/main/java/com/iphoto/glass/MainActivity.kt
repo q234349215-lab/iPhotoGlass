@@ -1496,8 +1496,8 @@ class MainActivity : FragmentActivity() {
                         if (first) {
                             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
                             val hash = hashPin(pinChars, salt)
-                            prefs.edit().putString("pin_salt", salt.joinToString("") { b -> "%02x".format(b) })
-                                .putString("pin_hash", hash).commit()
+                            check(prefs.edit().putString("pin_salt", salt.joinToString("") { b -> "%02x".format(b) })
+                                .putString("pin_hash", hash).commit()) { "无法保存密码，请重试" }
                             valid = true
                         } else {
                             val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
@@ -1519,7 +1519,7 @@ class MainActivity : FragmentActivity() {
                             confirm.isEnabled = true
                             input.isEnabled = true
                             confirm.text = "确定"
-                            input.error = "验证失败，请重试"
+                            input.error = failure ?: "验证失败，请重试"
                         } else if (valid) {
                             if (!first) prefs.edit()
                                 .remove("vault_pin_failures")
