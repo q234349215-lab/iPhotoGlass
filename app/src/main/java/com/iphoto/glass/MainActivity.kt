@@ -698,13 +698,97 @@ class MainActivity : FragmentActivity() {
         overlay.setTag(dialog)
     }
     private fun itemActions(item: MediaItem) {
-        AlertDialog.Builder(this).setItems(arrayOf("分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
+        AlertDialog.Builder(this).setItems(arrayOf("照片信息", "分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
             when (which) {
-                0 -> { val send = Intent(Intent.ACTION_SEND).setType(if (item.isVideo) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, item.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(send, "分享")) }
-                1 -> importToVault(item.uri)
-                2 -> toggleFavorite(item)
+                0 -> showItemInfo(item)
+                1 -> { val send = Intent(Intent.ACTION_SEND).setType(if (item.isVideo) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, item.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(send, "分享")) }
+                2 -> importToVault(item.uri)
+                3 -> toggleFavorite(item)
             }
         }.show()
+    }
+
+    private fun showItemInfo(item: MediaItem) {
+        var displayName = item.name.ifBlank { "未命名文件" }
+        var mime = if (item.isVideo) "video/*" else "image/*"
+        var size = -1L
+        var width = 0
+        var height = 0
+        var duration = 0L
+        var dateTaken = 0L
+        var relativePath = ""
+        try {
+            val columns = arrayOf(
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.WIDTH,
+                MediaStore.MediaColumns.HEIGHT,
+                MediaStore.MediaColumns.DATE_TAKEN,
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.Video.VideoColumns.DURATION
+            )
+            contentResolver.query(item.uri, columns, null, null, null)?.use { cursor ->
+                fun value(column: String): Int = cursor.getColumnIndex(column)
+                if (cursor.moveToFirst()) {
+                    value(MediaStore.MediaColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { displayName = cursor.getString(it) ?: displayName }
+                    value(MediaStore.MediaColumns.MIME_TYPE).takeIf { it >= 0 }?.let { mime = cursor.getString(it) ?: mime }
+                    value(MediaStore.MediaColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }?.let { size = cursor.getLong(it) }
+                    value(MediaStore.MediaColumns.WIDTH).takeIf { it >= 0 && !cursor.isNull(it) }?.let { width = cursor.getInt(it) }
+                    value(MediaStore.MediaColumns.HEIGHT).takeIf { it >= 0 && !cursor.isNull(it) }?.let { height = cursor.getInt(it) }
+                    value(MediaStore.MediaColumns.DATE_TAKEN).takeIf { it >= 0 && !cursor.isNull(it) }?.let { dateTaken = cursor.getLong(it) }
+                    value(MediaStore.MediaColumns.RELATIVE_PATH).takeIf { it >= 0 }?.let { relativePath = cursor.getString(it) ?: "" }
+                    value(MediaStore.Video.VideoColumns.DURATION).takeIf { it >= 0 && !cursor.isNull(it) }?.let { duration = cursor.getLong(it) }
+                }
+            }
+        } catch (_: Exception) { }
+
+        val dateMillis = if (dateTaken > 0) dateTaken else item.date * 1000L
+        val dateText = if (dateMillis > 0) SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.CHINA).format(Date(dateMillis)) else "未知"
+        val sizeText = when {
+            size < 0 -> "未知"
+            size < 1024 -> "$size B"
+            size < 1024L * 1024 -> String.format(Locale.CHINA, "%.1f KB", size / 1024.0)
+            size < 1024L * 1024 * 1024 -> String.format(Locale.CHINA, "%.1f MB", size / (1024.0 * 1024))
+            else -> String.format(Locale.CHINA, "%.2f GB", size / (1024.0 * 1024 * 1024))
+        }
+        val details = mutableListOf(
+            "文件名" to displayName,
+            "日期" to dateText,
+            "文件大小" to sizeText,
+            "格式" to mime
+        )
+        if (width > 0 && height > 0) details.add("尺寸" to "$width × $height")
+        if (item.isVideo && duration > 0) {
+            val seconds = duration / 1000
+            details.add("时长" to String.format(Locale.CHINA, "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60))
+        }
+        if (relativePath.isNotBlank()) details.add("存储位置" to relativePath)
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(12))
+        }
+        details.forEach { (label, value) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            row.addView(text(label, 12f, muted, true))
+            row.addView(text(value, 15f, ink).apply {
+                setPadding(0, dp(4), 0, 0)
+                textIsSelectable = true
+            })
+            panel.addView(row)
+            val line = View(this).apply { setBackgroundColor(Color.rgb(230, 230, 235)) }
+            panel.addView(line, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+        val scroll = ScrollView(this).apply { addView(panel) }
+        AlertDialog.Builder(this)
+            .setTitle("照片信息")
+            .setView(scroll)
+            .setPositiveButton("完成", null)
+            .show()
     }
 
     private fun favoriteKey(uri: Uri) = uri.toString()
