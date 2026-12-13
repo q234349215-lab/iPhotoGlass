@@ -261,6 +261,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun navigate(target: Page) {
+        if (page != target) {
+            selecting = false
+            selectedItems.clear()
+        }
         page = target
         if (target == Page.HIDDEN) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
