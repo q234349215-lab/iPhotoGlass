@@ -1196,6 +1196,8 @@ class MainActivity : FragmentActivity() {
                 .into(photo)
             filename.text = current.name
             counter.text = "${index + 1} / ${images.size}"
+            photo.animate().cancel()
+            photo.contentDescription = (if (current.isVideo) "视频：" else "照片：") + current.name
             resetTransform()
             strip.adapter?.notifyDataSetChanged()
             strip.scrollToPosition(index)
