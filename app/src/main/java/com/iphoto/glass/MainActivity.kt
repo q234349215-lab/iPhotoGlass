@@ -214,8 +214,10 @@ class MainActivity : FragmentActivity() {
         }
         navItems.clear()
         listOf(
-            Triple("▦", "照片", Page.PHOTOS), Triple("▤", "相簿", Page.ALBUMS),
-            Triple("♡", "为你推荐", Page.FAVORITES), Triple("⌕", "搜索", Page.SEARCH)
+            Triple(R.drawable.ic_tab_photos, "照片", Page.PHOTOS),
+            Triple(R.drawable.ic_tab_albums, "相簿", Page.ALBUMS),
+            Triple(R.drawable.ic_tab_foryou, "为你推荐", Page.FAVORITES),
+            Triple(R.drawable.ic_tab_search, "搜索", Page.SEARCH)
         ).forEach { (icon, label, target) ->
             val active = target == page
             val b = LinearLayout(this).apply {
@@ -226,7 +228,11 @@ class MainActivity : FragmentActivity() {
                 isClickable = true
                 isFocusable = true
             }
-            b.addView(text(icon, 22f, if (active) blue else muted, active))
+            b.addView(ImageView(this).apply {
+                setImageResource(icon)
+                setColorFilter(if (active) blue else muted)
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+            })
             b.addView(text(label, 10f, if (active) blue else muted, active))
             b.layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
                 setMargins(dp(2), 0, dp(2), 0)
@@ -314,10 +320,7 @@ class MainActivity : FragmentActivity() {
         }
         navItems.forEach { (key, view) ->
             val active = key == target
-            (view.getChildAt(0) as? TextView)?.apply {
-                setTextColor(if (active) blue else muted)
-                setTypeface(typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-            }
+            (view.getChildAt(0) as? ImageView)?.setColorFilter(if (active) blue else muted)
             (view.getChildAt(1) as? TextView)?.setTextColor(if (active) blue else muted)
             view.background = if (active) glassSurface(dp(25).toFloat(), true) else rippleSurface(dp(25).toFloat())
             view.animate().scaleX(if (active) 1f else 0.97f).scaleY(if (active) 1f else 0.97f).alpha(if (active) 1f else 0.88f).setDuration(180).start()
