@@ -887,11 +887,13 @@ class MainActivity : FragmentActivity() {
                     value(MediaStore.MediaColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { displayName = cursor.getString(it) ?: displayName }
                     value(MediaStore.MediaColumns.MIME_TYPE).takeIf { it >= 0 }?.let { mime = cursor.getString(it) ?: mime }
                     value(MediaStore.MediaColumns.SIZE).takeIf { it >= 0 && !cursor.isNull(it) }?.let { size = cursor.getLong(it) }
-                    value(MediaStore.MediaColumns.WIDTH).takeIf { it >= 0 && !cursor.isNull(it) }?.let { width = cursor.getInt(it) }
-                    value(MediaStore.MediaColumns.HEIGHT).takeIf { it >= 0 && !cursor.isNull(it) }?.let { height = cursor.getInt(it) }
-                    value(MediaStore.MediaColumns.DATE_TAKEN).takeIf { it >= 0 && !cursor.isNull(it) }?.let { dateTaken = cursor.getLong(it) }
-                    value(MediaStore.MediaColumns.RELATIVE_PATH).takeIf { it >= 0 }?.let { relativePath = cursor.getString(it) ?: "" }
-                    value(MediaStore.Video.VideoColumns.DURATION).takeIf { it >= 0 && !cursor.isNull(it) }?.let { duration = cursor.getLong(it) }
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        value(MediaStore.MediaColumns.WIDTH).takeIf { it >= 0 && !cursor.isNull(it) }?.let { width = cursor.getInt(it) }
+                        value(MediaStore.MediaColumns.HEIGHT).takeIf { it >= 0 && !cursor.isNull(it) }?.let { height = cursor.getInt(it) }
+                        value(MediaStore.MediaColumns.DATE_TAKEN).takeIf { it >= 0 && !cursor.isNull(it) }?.let { dateTaken = cursor.getLong(it) }
+                        value(MediaStore.MediaColumns.RELATIVE_PATH).takeIf { it >= 0 }?.let { relativePath = cursor.getString(it) ?: "" }
+                    }
+                    if (item.isVideo) value(MediaStore.Video.VideoColumns.DURATION).takeIf { it >= 0 && !cursor.isNull(it) }?.let { duration = cursor.getLong(it) }
                 }
             }
         } catch (_: Exception) { }
