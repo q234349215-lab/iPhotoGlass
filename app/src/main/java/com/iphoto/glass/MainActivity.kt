@@ -1915,6 +1915,35 @@ class MainActivity : FragmentActivity() {
         return generator.generateKey()
     }
 
+    private fun verifyVaultImport(file: File, expectedMime: String, expectedPlainSize: Long) {
+        java.io.DataInputStream(file.inputStream().buffered()).use { input ->
+            val prefix = ByteArray(5)
+            input.readFully(prefix)
+            check(prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))) { "加密文件头校验失败" }
+            val mimeLength = input.readUnsignedByte()
+            require(mimeLength in 1..255) { "加密文件类型信息无效" }
+            val mimeBytes = ByteArray(mimeLength)
+            input.readFully(mimeBytes)
+            check(String(mimeBytes, Charsets.UTF_8) == expectedMime) { "加密文件类型校验失败" }
+            val iv = ByteArray(12)
+            input.readFully(iv)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getVaultKey(createIfMissing = false), GCMParameterSpec(128, iv))
+            var verifiedPlainSize = 0L
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                val plain = cipher.update(buffer, 0, count)
+                if (plain != null) verifiedPlainSize += plain.size
+            }
+            val finalPlain = cipher.doFinal()
+            verifiedPlainSize += finalPlain.size
+            check(verifiedPlainSize == expectedPlainSize) { "加密内容完整性校验失败" }
+        }
+    }
+
     private fun importToVault(uri: Uri) {
         val progress = AlertDialog.Builder(this)
             .setTitle("正在加密导入")
@@ -1972,6 +2001,8 @@ class MainActivity : FragmentActivity() {
                 }
                 val expectedEncryptedSize = 5L + 1L + mimeBytes.size + 12L + totalRead + 16L
                 check(pending.length() == expectedEncryptedSize) { "加密文件校验失败，写入可能不完整" }
+                // Authenticate the GCM tag and verify the complete payload before publishing it.
+                verifyVaultImport(pending, mime, totalRead)
                 check(pending.renameTo(target)) { "无法完成加密文件写入" }
                 pending = null
             } catch (e: Exception) {
