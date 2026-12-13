@@ -278,6 +278,76 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun readCustomAlbums(): LinkedHashMap<String, MutableList<String>> {
+        val result = linkedMapOf<String, MutableList<String>>()
+        val raw = prefs.getString("custom_albums_json", null) ?: return result
+        try {
+            val json = org.json.JSONObject(raw)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                val array = json.optJSONArray(name) ?: continue
+                val uris = mutableListOf<String>()
+                for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let { uris.add(it) }
+                result[name] = uris
+            }
+        } catch (_: Exception) { }
+        return result
+    }
+
+    private fun writeCustomAlbums(albums: Map<String, List<String>>) {
+        val json = org.json.JSONObject()
+        albums.forEach { (name, uris) ->
+            val array = org.json.JSONArray()
+            uris.distinct().forEach { array.put(it) }
+            json.put(name, array)
+        }
+        prefs.edit().putString("custom_albums_json", json.toString()).apply()
+    }
+
+    private fun createCustomAlbum(initialUris: List<String> = emptyList()) {
+        val nameInput = EditText(this).apply { hint = "输入相簿名" }
+        AlertDialog.Builder(this).setTitle("新建相簿")
+            .setView(nameInput)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("创建") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                if (name.isBlank()) {
+                    Toast.makeText(this, "请输入相簿名", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val albums = readCustomAlbums()
+                if (albums.containsKey(name)) {
+                    Toast.makeText(this, "这个相簿名称已存在", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                albums[name] = initialUris.toMutableList()
+                writeCustomAlbums(albums)
+                Toast.makeText(this, "已创建相簿", Toast.LENGTH_SHORT).show()
+                renderPage()
+            }.show()
+    }
+
+    private fun addSelectionToAlbum() {
+        val uris = selectedItems.map { it.toString() }
+        if (uris.isEmpty()) return
+        val albums = readCustomAlbums()
+        val names = albums.keys.toMutableList()
+        names.add("＋ 新建相簿")
+        AlertDialog.Builder(this).setTitle("添加到相簿").setItems(names.toTypedArray()) { _, which ->
+            if (which == names.lastIndex) {
+                createCustomAlbum(uris)
+            } else {
+                val target = albums[names[which]] ?: mutableListOf()
+                target.addAll(uris)
+                albums[names[which]] = target.distinct().toMutableList()
+                writeCustomAlbums(albums)
+                Toast.makeText(this, "已添加到「${names[which]}」", Toast.LENGTH_SHORT).show()
+                exitSelection()
+            }
+        }.show()
+    }
+
     private fun showAlbums() {
         val scroller = ScrollView(this).apply { clipToPadding = false }
         val list = LinearLayout(this).apply {
@@ -290,6 +360,16 @@ class MainActivity : FragmentActivity() {
             })
         }
         section("我的相簿")
+        val createAlbum = TextView(this).apply {
+            text = "＋  新建相簿"
+            textSize = 15f
+            setTextColor(blue)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(14), 0)
+            background = rounded(Color.rgb(238, 244, 255), dp(13).toFloat())
+            setOnClickListener { createCustomAlbum() }
+        }
+        list.addView(createAlbum, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         val groups = allItems.groupBy { it.bucket }.toList().sortedByDescending { it.second.size }
         val utilityGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         listOf(
@@ -348,7 +428,75 @@ class MainActivity : FragmentActivity() {
             albumGrid.addView(tile, params)
         }
         list.addView(albumGrid)
-        if (groups.isEmpty()) {
+        val custom = readCustomAlbums()
+        if (custom.isNotEmpty()) {
+            section("自建相簿")
+            val customGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
+            custom.forEach { (name, uriStrings) ->
+                val members = uriStrings.mapNotNull { uriText -> allItems.firstOrNull { it.uri.toString() == uriText } }
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(Color.rgb(246, 246, 250), dp(16).toFloat())
+                    clipToOutline = true
+                    setOnClickListener {
+                        selectedAlbumName = name
+                        selectedAlbumItems = members
+                        page = Page.ALBUM_DETAIL
+                        selecting = false
+                        selectedItems.clear()
+                        renderPage()
+                    }
+                    setOnLongClickListener {
+                        AlertDialog.Builder(this@MainActivity).setItems(arrayOf("重命名", "删除相簿")) { _, choice ->
+                            if (choice == 0) {
+                                val input = EditText(this@MainActivity).apply { setText(name) }
+                                AlertDialog.Builder(this@MainActivity).setTitle("重命名相簿").setView(input)
+                                    .setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
+                                        val nextName = input.text.toString().trim()
+                                        val current = readCustomAlbums()
+                                        if (nextName.isNotBlank() && (nextName == name || !current.containsKey(nextName))) {
+                                            val contents = current.remove(name) ?: mutableListOf()
+                                            current[nextName] = contents
+                                            writeCustomAlbums(current)
+                                            renderPage()
+                                        } else Toast.makeText(this@MainActivity, "名称无效或已存在", Toast.LENGTH_SHORT).show()
+                                    }.show()
+                            } else {
+                                AlertDialog.Builder(this@MainActivity).setMessage("删除相簿？照片不会从设备中删除。")
+                                    .setNegativeButton("取消", null).setPositiveButton("删除") { _, _ ->
+                                        val current = readCustomAlbums()
+                                        current.remove(name)
+                                        writeCustomAlbums(current)
+                                        renderPage()
+                                    }.show()
+                            }
+                        }
+                        true
+                    }
+                }
+                val cover = if (members.isNotEmpty()) preview(members.first().uri, -1, dp(142)) else ImageView(this).apply {
+                    setBackgroundColor(Color.rgb(225, 229, 238))
+                    scaleType = ImageView.ScaleType.CENTER
+                    setImageResource(android.R.drawable.ic_menu_gallery)
+                }
+                cover.layoutParams = LinearLayout.LayoutParams(-1, dp(142))
+                tile.addView(cover)
+                val labels = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(11), dp(9), dp(8), dp(11))
+                }
+                labels.addView(text(name, 15f, ink, true))
+                labels.addView(text("${members.size} 个项目", 12f, muted))
+                tile.addView(labels)
+                customGrid.addView(tile, GridLayout.LayoutParams().apply {
+                    width = 0; height = -2
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(dp(4), dp(4), dp(4), dp(8))
+                })
+            }
+            list.addView(customGrid)
+        }
+        if (groups.isEmpty() && custom.isEmpty()) {
             list.addView(text("还没有相簿", 14f, muted).apply { setPadding(dp(4), dp(8), 0, dp(20)) })
         }
         scroller.addView(list)
@@ -362,6 +510,7 @@ class MainActivity : FragmentActivity() {
             fun action(label: String, click: () -> Unit) { bar.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(blue); gravity = Gravity.CENTER; setPadding(dp(5), dp(8), dp(5), dp(8)); setOnClickListener { click() } }) }
             action("全选") { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() }
             action("收藏") { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection() }
+            action("加入相簿") { addSelectionToAlbum() }
             action("分享") { shareSelected(items) }
             action("删除") { trashSelected() }
             action("完成") { exitSelection() }
