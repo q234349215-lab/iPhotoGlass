@@ -63,6 +63,34 @@ class VaultStoragePolicyTest {
     }
 
     @Test
+    fun authenticatedVaultHeaderPreservesExactMimeBytes() {
+        val magic = "IPVG2".toByteArray(Charsets.US_ASCII)
+        val originalMime = "image/jpeg".toByteArray(Charsets.UTF_8)
+        val expected = magic + byteArrayOf(originalMime.size.toByte()) + originalMime
+        assertTrue(VaultStoragePolicy.authenticatedVaultHeader(magic, originalMime).contentEquals(expected))
+
+        // Header authentication must distinguish byte-level edits such as case changes.
+        val changedMime = "IMAGE/JPEG".toByteArray(Charsets.UTF_8)
+        assertFalse(
+            VaultStoragePolicy.authenticatedVaultHeader(magic, originalMime)
+                .contentEquals(VaultStoragePolicy.authenticatedVaultHeader(magic, changedMime))
+        )
+    }
+
+    @Test
+    fun authenticatedVaultHeaderRejectsWrongVersionAndInvalidMimeLength() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            VaultStoragePolicy.authenticatedVaultHeader("IPVG1".toByteArray(Charsets.US_ASCII), byteArrayOf(1))
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            VaultStoragePolicy.authenticatedVaultHeader("IPVG2".toByteArray(Charsets.US_ASCII), byteArrayOf())
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            VaultStoragePolicy.authenticatedVaultHeader("IPVG2".toByteArray(Charsets.US_ASCII), ByteArray(256))
+        }
+    }
+
+    @Test
     fun computesEncryptedContainerSizeIncludingHeaderIvAndGcmTag() {
         // 5-byte magic + 1-byte MIME length + MIME + 12-byte IV + plaintext + 16-byte GCM tag.
         assertEquals(34L + 10L + 1024L, VaultStoragePolicy.expectedEncryptedSize(10, 1024L))
