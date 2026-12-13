@@ -1799,19 +1799,19 @@ class MainActivity : FragmentActivity() {
 
     private fun changeVaultPin() {
         authenticateVault {
-            pinDialog(true) {
+            pinDialog(true, "设置新密码") {
                 Toast.makeText(this, "隐藏相簿密码已更新", Toast.LENGTH_SHORT).show()
                 renderPage()
             }
         }
     }
 
-    private fun pinDialog(first: Boolean, success: () -> Unit) {
+    private fun pinDialog(first: Boolean, titleOverride: String? = null, success: () -> Unit) {
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = if (first) "设置至少 6 位数字密码" else "输入隐藏相簿密码"
         }
-        val dialog = AlertDialog.Builder(this).setTitle(if (first) "设置隐藏相簿密码" else "输入密码")
+        val dialog = AlertDialog.Builder(this).setTitle(titleOverride ?: if (first) "设置隐藏相簿密码" else "输入密码")
             .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
             .setView(input).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
         dialog.setOnShowListener {
