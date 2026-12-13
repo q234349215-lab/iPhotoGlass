@@ -1005,7 +1005,7 @@ class MainActivity : FragmentActivity() {
                 holder.photo.setImageDrawable(null)
                 holder.frame.setOnClickListener(null)
                 holder.frame.setOnLongClickListener(null)
-                holder.frame.removeAllViews()
+                // Keep the PhotoHolder ImageView attached; RecyclerView may reuse this holder.
             }
             super.onViewRecycled(holder)
         }
