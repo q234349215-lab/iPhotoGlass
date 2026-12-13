@@ -997,6 +997,17 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+            if (holder is PhotoHolder) {
+                Glide.with(holder.photo).clear(holder.photo)
+                holder.photo.setImageDrawable(null)
+                holder.frame.setOnClickListener(null)
+                holder.frame.setOnLongClickListener(null)
+                holder.frame.removeAllViews()
+            }
+            super.onViewRecycled(holder)
+        }
+
         private inner class PhotoHolder(val frame: FrameLayout, val photo: ImageView) : RecyclerView.ViewHolder(frame)
     }
 
