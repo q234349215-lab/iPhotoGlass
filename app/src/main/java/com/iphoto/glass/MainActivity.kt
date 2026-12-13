@@ -1216,6 +1216,13 @@ class MainActivity : FragmentActivity() {
                     displayImage()
                 }
             }
+            override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+                val image = holder.itemView as ImageView
+                Glide.with(image).clear(image)
+                image.setImageDrawable(null)
+                image.setOnClickListener(null)
+                super.onViewRecycled(holder)
+            }
         }
 
         close.setOnClickListener { (overlay.getTag() as? android.app.Dialog)?.dismiss() }
