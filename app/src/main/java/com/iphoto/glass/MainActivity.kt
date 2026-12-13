@@ -1528,48 +1528,70 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun importToVault(uri: Uri) {
-        var target: File? = null
-        var pending: File? = null
-        try {
-            val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-            val mimeBytes = mime.toByteArray(Charsets.UTF_8)
-            require(mimeBytes.isNotEmpty() && mimeBytes.size <= 255) { "文件类型信息无效" }
-            val id = java.util.UUID.randomUUID().toString()
-            target = File(vaultDir(), "hidden_${id}.ivault")
-            pending = File(vaultDir(), ".import_${id}.pending")
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getVaultKey())
-            var totalRead = 0L
-            val source = contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("无法读取所选文件")
-            source.buffered().use { input ->
-                pending.outputStream().buffered().use { output ->
-                    output.write("IPVG1".toByteArray(Charsets.US_ASCII))
-                    output.write(mimeBytes.size)
-                    output.write(mimeBytes)
-                    output.write(cipher.iv)
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) continue
-                        totalRead += count
-                        val encrypted = cipher.update(buffer, 0, count)
-                        if (encrypted != null && encrypted.isNotEmpty()) output.write(encrypted)
+        val progress = AlertDialog.Builder(this)
+            .setTitle("正在加密导入")
+            .setMessage("正在安全写入隐藏相簿，请稍候…")
+            .setCancelable(false)
+            .create()
+        progress.show()
+        mediaExecutor.execute {
+            var target: File? = null
+            var pending: File? = null
+            var failure: String? = null
+            try {
+                val mime = contentResolver.getType(uri)
+                    ?: throw IllegalArgumentException("无法识别文件类型")
+                require(mime.startsWith("image/") || mime.startsWith("video/")) {
+                    "仅支持导入照片和视频"
+                }
+                val mimeBytes = mime.toByteArray(Charsets.UTF_8)
+                require(mimeBytes.isNotEmpty() && mimeBytes.size <= 255) { "文件类型信息无效" }
+                val id = java.util.UUID.randomUUID().toString()
+                target = File(vaultDir(), "hidden_${id}.ivault")
+                pending = File(vaultDir(), ".import_${id}.pending")
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, getVaultKey())
+                var totalRead = 0L
+                val source = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("无法读取所选文件")
+                source.buffered().use { input ->
+                    pending.outputStream().buffered().use { output ->
+                        output.write("IPVG1".toByteArray(Charsets.US_ASCII))
+                        output.write(mimeBytes.size)
+                        output.write(mimeBytes)
+                        output.write(cipher.iv)
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            totalRead += count
+                            val encrypted = cipher.update(buffer, 0, count)
+                            if (encrypted != null && encrypted.isNotEmpty()) output.write(encrypted)
+                        }
+                        require(totalRead > 0L) { "所选文件为空" }
+                        val finalBytes = cipher.doFinal()
+                        if (finalBytes.isNotEmpty()) output.write(finalBytes)
                     }
-                    require(totalRead > 0L) { "所选文件为空" }
-                    val finalBytes = cipher.doFinal()
-                    if (finalBytes.isNotEmpty()) output.write(finalBytes)
+                }
+                check(pending.renameTo(target)) { "无法完成加密文件写入" }
+                pending = null
+            } catch (e: Exception) {
+                pending?.delete()
+                target?.delete()
+                failure = e.message ?: "未知错误"
+            }
+            runOnUiThread {
+                if (!isFinishing) {
+                    progress.dismiss()
+                    if (failure == null) {
+                        Toast.makeText(this, "已加密导入。原照片仍保留在原位置，请确认后自行删除原件。", Toast.LENGTH_LONG).show()
+                        if (page == Page.HIDDEN) showVault()
+                    } else {
+                        Toast.makeText(this, "导入失败：$failure", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
-            check(pending.renameTo(target)) { "无法完成加密文件写入" }
-            pending = null
-            Toast.makeText(this, "已加密导入。原照片仍保留在原位置，请确认后自行删除原件。", Toast.LENGTH_LONG).show()
-            if (page == Page.HIDDEN) showVault()
-        } catch (e: Exception) {
-            pending?.delete()
-            target?.delete()
-            Toast.makeText(this, "导入失败：${e.message ?: "未知错误"}", Toast.LENGTH_LONG).show()
         }
     }
 
