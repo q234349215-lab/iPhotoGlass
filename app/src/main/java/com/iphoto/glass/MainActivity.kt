@@ -3,6 +3,7 @@ package com.iphoto.glass
 import android.Manifest
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ClipData
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -16,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import java.io.File
 import java.security.KeyStore
@@ -47,6 +49,8 @@ class MainActivity : FragmentActivity() {
     private val ink = Color.rgb(28, 28, 30)
     private val muted = Color.rgb(125, 125, 130)
     private val columns = 3
+    private val selectedItems = linkedSetOf<Uri>()
+    private var selecting = false
     private val pickRequest = 701
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -214,6 +218,16 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showGrid(items: List<MediaItem>) {
+        if (selecting) {
+            val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4)) }
+            bar.addView(text("已选 ${selectedItems.size} 项", 14f, ink, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+            val all = Button(this).apply { text = "全选"; setOnClickListener { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() } }
+            val fav = Button(this).apply { text = "收藏"; setOnClickListener { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection(); Toast.makeText(this@MainActivity, "已更新收藏", Toast.LENGTH_SHORT).show() } }
+            val share = Button(this).apply { text = "分享"; setOnClickListener { shareSelected(items) } }
+            val done = Button(this).apply { text = "完成"; setOnClickListener { exitSelection() } }
+            bar.addView(all); bar.addView(fav); bar.addView(share); bar.addView(done)
+            content.addView(bar)
+        }
         val scroll = ScrollView(this)
         val grid = GridLayout(this).apply { columnCount = columns; setPadding(dp(2), dp(2), dp(2), dp(8)) }
         val width = (resources.displayMetrics.widthPixels - dp(4)) / columns
@@ -225,8 +239,13 @@ class MainActivity : FragmentActivity() {
                     setShadowLayer(4f, 1f, 1f, Color.BLACK)
                     layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0,0,dp(8),dp(6)) }
                 })
-                setOnClickListener { openViewer(item) }
-                setOnLongClickListener { toggleFavorite(item); true }
+                if (selectedItems.contains(item.uri)) addView(text("✓", 14f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(blue, dp(20).toFloat())
+                    layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END).apply { setMargins(0,dp(6),dp(6),0) }
+                })
+                setOnClickListener { if (selecting) { if (!selectedItems.add(item.uri)) selectedItems.remove(item.uri); renderPage() } else openViewer(item) }
+                setOnLongClickListener { if (!selecting) selecting = true; selectedItems.add(item.uri); renderPage(); true }
             }
             grid.addView(cell)
         }
@@ -270,12 +289,30 @@ class MainActivity : FragmentActivity() {
 
     private fun favoriteKey(uri: Uri) = uri.toString()
     private fun isFavorite(uri: Uri) = prefs.getStringSet("favorites", emptySet())?.contains(favoriteKey(uri)) == true
-    private fun toggleFavorite(item: MediaItem) {
+    private fun toggleFavorite(item: MediaItem, notify: Boolean = true) {
         val set = prefs.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
         if (!set.add(favoriteKey(item.uri))) set.remove(favoriteKey(item.uri))
         prefs.edit().putStringSet("favorites", set).apply()
-        Toast.makeText(this, if (set.contains(favoriteKey(item.uri))) "已加入收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
+        if (notify) Toast.makeText(this, if (set.contains(favoriteKey(item.uri))) "已加入收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
         if (page == Page.FAVORITES) renderPage()
+    }
+
+    private fun exitSelection() {
+        selecting = false
+        selectedItems.clear()
+        renderPage()
+    }
+
+    private fun shareSelected(items: List<MediaItem>) {
+        val uris = items.filter { selectedItems.contains(it.uri) }.map { it.uri }
+        if (uris.isEmpty()) return
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newUri(contentResolver, "已选照片", uris.first()).also { clip ->
+            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        }
+        startActivity(Intent.createChooser(intent, "分享所选项目"))
     }
 
     private fun vaultDir() = File(filesDir, "vault").apply { mkdirs() }
@@ -331,11 +368,14 @@ class MainActivity : FragmentActivity() {
     private fun importToVault(uri: Uri) {
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+            val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+            val mimeBytes = mime.toByteArray(Charsets.UTF_8)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getVaultKey())
             val encrypted = cipher.doFinal(bytes)
-            val name = "hidden_${System.currentTimeMillis()}.bin"
-            File(vaultDir(), name).writeBytes(cipher.iv + encrypted)
+            val name = "hidden_${System.currentTimeMillis()}.ivault"
+            val payload = "IPVG1".toByteArray(Charsets.US_ASCII) + byteArrayOf(mimeBytes.size.toByte()) + mimeBytes + cipher.iv + encrypted
+            File(vaultDir(), name).writeBytes(payload)
             Toast.makeText(this, "已加密导入。原照片仍保留在原位置，请确认后自行删除原件。", Toast.LENGTH_LONG).show()
             if (page == Page.HIDDEN) showVault()
         } catch (e: Exception) { Toast.makeText(this, "导入失败：${e.message}", Toast.LENGTH_LONG).show() }
@@ -365,16 +405,38 @@ class MainActivity : FragmentActivity() {
     private fun viewVaultFile(file: File) {
         try {
             val data = file.readBytes()
-            val iv = data.copyOfRange(0, 12)
-            val encrypted = data.copyOfRange(12, data.size)
+            val modern = data.size > 18 && data.copyOfRange(0, 5).contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))
+            val mime: String
+            val iv: ByteArray
+            val encrypted: ByteArray
+            if (modern) {
+                val mimeLength = data[5].toInt() and 0xff
+                mime = String(data, 6, mimeLength, Charsets.UTF_8)
+                val ivStart = 6 + mimeLength
+                iv = data.copyOfRange(ivStart, ivStart + 12)
+                encrypted = data.copyOfRange(ivStart + 12, data.size)
+            } else {
+                mime = "image/*"
+                iv = data.copyOfRange(0, 12)
+                encrypted = data.copyOfRange(12, data.size)
+            }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getVaultKey(), GCMParameterSpec(128, iv))
             val plain = cipher.doFinal(encrypted)
-            val bitmap = BitmapFactory.decodeByteArray(plain, 0, plain.size)
-            if (bitmap == null) Toast.makeText(this, "暂不支持预览该文件类型", Toast.LENGTH_SHORT).show()
-            else {
-                val image = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
-                AlertDialog.Builder(this).setView(image).setPositiveButton("关闭", null).show().window?.setLayout(-1, -1)
+            if (mime.startsWith("video/")) {
+                val ext = when (mime.substringAfter("/", "")) { "quicktime" -> "mov"; "webm" -> "webm"; else -> "mp4" }
+                val temp = File(cacheDir, "vault_preview_${System.currentTimeMillis()}.$ext")
+                temp.writeBytes(plain)
+                val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", temp)
+                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(intent, "播放隐藏视频"))
+            } else {
+                val bitmap = BitmapFactory.decodeByteArray(plain, 0, plain.size)
+                if (bitmap == null) Toast.makeText(this, "暂不支持预览该文件类型", Toast.LENGTH_SHORT).show()
+                else {
+                    val image = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+                    AlertDialog.Builder(this).setView(image).setPositiveButton("关闭", null).show().window?.setLayout(-1, -1)
+                }
             }
         } catch (_: Exception) { Toast.makeText(this, "解密失败，文件可能已损坏", Toast.LENGTH_SHORT).show() }
     }
