@@ -81,7 +81,7 @@ class MainActivity : FragmentActivity() {
     private var activeVaultPlaybackFile: File? = null
     private var activeVaultProgress: android.app.Dialog? = null
     private var activeVaultImportProgress: android.app.Dialog? = null
-    private var vaultOpenGeneration = 0L
+    @Volatile private var vaultOpenGeneration = 0L
     private var vaultListGeneration = 0L
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
@@ -2205,7 +2205,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun decryptVaultToTemp(file: File, mimeOut: (String) -> Unit): File {
+    private fun decryptVaultToTemp(file: File, generation: Long, mimeOut: (String) -> Unit): File {
         val temp = File(cacheDir, "vault_preview_${java.util.UUID.randomUUID()}.bin")
         try {
             java.io.DataInputStream(file.inputStream().buffered()).use { input ->
@@ -2234,6 +2234,9 @@ class MainActivity : FragmentActivity() {
                 temp.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                            throw java.io.InterruptedIOException("隐藏相簿解密任务已取消")
+                        }
                         val count = input.read(buffer)
                         if (count < 0) break
                         val plainChunk = cipher.update(buffer, 0, count)
@@ -2272,7 +2275,7 @@ class MainActivity : FragmentActivity() {
             var mime = "image/*"
             var failure: Exception? = null
             try {
-                val decrypted = decryptVaultToTemp(file) { mime = it }
+                val decrypted = decryptVaultToTemp(file, generation) { mime = it }
                 temp = decrypted
                 if (mime.startsWith("video/")) {
                     val ext = when (mime.substringAfter("/", "")) {
