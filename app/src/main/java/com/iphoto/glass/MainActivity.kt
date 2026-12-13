@@ -27,6 +27,7 @@ import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -246,29 +247,108 @@ class MainActivity : FragmentActivity() {
             action("完成") { exitSelection() }
             content.addView(bar)
         }
-        val gridRows = PhotoGridAdapter.rows(items)
+        val gridRows = buildGridRows(items)
         val recycler = RecyclerView(this).apply {
             layoutManager = GridLayoutManager(this@MainActivity, columns).apply {
                 spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int = if (gridRows[position] is PhotoGridAdapter.Row.Header) columns else 1
+                    override fun getSpanSize(position: Int): Int = if (gridRows[position] is GridRow.Header) columns else 1
                 }
             }
             setHasFixedSize(true)
             itemAnimator = null
             overScrollMode = View.OVER_SCROLL_NEVER
         }
-        recycler.adapter = PhotoGridAdapter(gridRows, { selectedItems.contains(it.uri) },
+        recycler.adapter = GalleryAdapter(gridRows, { selectedItems.contains(it.uri) },
             { item -> if (selecting) { if (!selectedItems.add(item.uri)) selectedItems.remove(item.uri); renderPage() } else openViewer(item) },
             { item -> if (!selecting) selecting = true; selectedItems.add(item.uri); renderPage() })
         content.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f))
         if (items.isEmpty()) content.addView(text("这里还没有内容", 15f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
     }
 
+    private sealed class GridRow {
+        data class Header(val label: String) : GridRow()
+        data class Photo(val item: MediaItem) : GridRow()
+    }
+
+    private fun buildGridRows(items: List<MediaItem>): List<GridRow> {
+        val rows = mutableListOf<GridRow>()
+        var lastDay = ""
+        val formatter = SimpleDateFormat("yyyy年M月d日", Locale.CHINA)
+        items.forEach { item ->
+            val day = formatter.format(Date(item.date * 1000L))
+            if (day != lastDay) { rows.add(GridRow.Header(day)); lastDay = day }
+            rows.add(GridRow.Photo(item))
+        }
+        return rows
+    }
+
+    private inner class GalleryAdapter(
+        private val rows: List<GridRow>,
+        private val selected: (MediaItem) -> Boolean,
+        private val onClick: (MediaItem) -> Unit,
+        private val onLongClick: (MediaItem) -> Unit
+    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemViewType(position: Int) = if (rows[position] is GridRow.Header) 0 else 1
+        override fun getItemCount() = rows.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder {
+            if (type == 0) {
+                val label = text("", 14f, ink, true).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), 0, 0, 0)
+                }
+                return object : RecyclerView.ViewHolder(label) {}
+            }
+            val size = (resources.displayMetrics.widthPixels - dp(4)) / columns
+            val frame = FrameLayout(this@MainActivity).apply {
+                layoutParams = ViewGroup.LayoutParams(size, size)
+                clipToOutline = true
+            }
+            val photo = ImageView(this@MainActivity).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = FrameLayout.LayoutParams(-1, -1)
+            }
+            frame.addView(photo)
+            return PhotoHolder(frame, photo)
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            when (val row = rows[position]) {
+                is GridRow.Header -> (holder.itemView as TextView).text = row.label
+                is GridRow.Photo -> {
+                    val h = holder as PhotoHolder
+                    val item = row.item
+                    Glide.with(h.photo).load(item.uri).centerCrop().thumbnail(0.12f).into(h.photo)
+                    h.frame.findViewWithTag<View>("video_badge")?.let { h.frame.removeView(it) }
+                    h.frame.findViewWithTag<View>("selected_badge")?.let { h.frame.removeView(it) }
+                    if (item.isVideo) {
+                        val badge = text("▶", 13f, Color.WHITE, true).apply {
+                            tag = "video_badge"; setShadowLayer(4f, 1f, 1f, Color.BLACK)
+                            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(8), dp(6)) }
+                        }
+                        h.frame.addView(badge)
+                    }
+                    if (selected(item)) {
+                        val mark = text("✓", 14f, Color.WHITE, true).apply {
+                            tag = "selected_badge"; gravity = Gravity.CENTER; background = rounded(blue, dp(20).toFloat())
+                            layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6), dp(6), 0) }
+                        }
+                        h.frame.addView(mark)
+                    }
+                    h.frame.setOnClickListener { onClick(item) }
+                    h.frame.setOnLongClickListener { onLongClick(item); true }
+                }
+            }
+        }
+
+        private inner class PhotoHolder(val frame: FrameLayout, val photo: ImageView) : RecyclerView.ViewHolder(frame)
+    }
+
     private fun preview(uri: Uri, w: Int, h: Int): ImageView {
         return ImageView(this).apply {
             layoutParams = ViewGroup.LayoutParams(w, h)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            try { setImageURI(uri) } catch (_: Exception) { setBackgroundColor(Color.LTGRAY) }
+            setBackgroundColor(Color.LTGRAY); Glide.with(this@MainActivity).load(uri).centerCrop().into(this)
         }
     }
 
