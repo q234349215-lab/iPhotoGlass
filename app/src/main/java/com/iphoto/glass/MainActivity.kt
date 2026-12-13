@@ -1892,16 +1892,23 @@ class MainActivity : FragmentActivity() {
     private fun showVault() {
         content.removeAllViews()
         val generation = ++vaultListGeneration
+        val scroller = ScrollView(this).apply {
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(86))
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroller.addView(list, ScrollView.LayoutParams(-1, -2))
+        content.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
         val actions = Button(this).apply { text = "＋  导入照片或视频（加密副本）"; setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).addCategory(Intent.CATEGORY_OPENABLE)
             startActivityForResult(intent, pickRequest)
         } }
-        content.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
+        list.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
         val files = vaultDir().listFiles()?.filter { it.isFile && it.extension == "ivault" }?.sortedByDescending { it.lastModified() } ?: emptyList()
         subtitle.text = "${files.size} 个已加密项目 · 正在读取项目类型…"
         if (files.isEmpty()) {
             subtitle.text = "0 个已加密项目 · 仅保存在本机"
-            content.addView(text("隐藏相簿目前为空", 14f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(35), 0, 0) })
+            list.addView(text("隐藏相簿目前为空", 14f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(35), 0, 0) })
             return
         }
         // Read encrypted file headers off the UI thread; large vaults should not freeze scrolling.
@@ -1932,7 +1939,7 @@ class MainActivity : FragmentActivity() {
                             true
                         }
                     }
-                    content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(4)) })
+                    list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(4)) })
                 }
             }
         }
