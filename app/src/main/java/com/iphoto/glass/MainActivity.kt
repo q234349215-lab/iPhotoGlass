@@ -2298,7 +2298,18 @@ class MainActivity : FragmentActivity() {
         }
         // Read encrypted file headers off the UI thread; large vaults should not freeze scrolling.
         mediaExecutor.execute {
-            val labels = files.associateWith { vaultMimeLabel(it) }
+            val labels = linkedMapOf<File, String>()
+            for (file in files) {
+                if (Thread.currentThread().isInterrupted || generation != vaultListGeneration ||
+                    page != Page.HIDDEN || isFinishing || isDestroyed) {
+                    return@execute
+                }
+                labels[file] = vaultMimeLabel(file)
+            }
+            if (Thread.currentThread().isInterrupted || generation != vaultListGeneration ||
+                page != Page.HIDDEN || isFinishing || isDestroyed) {
+                return@execute
+            }
             runOnUiThread {
                 if (generation != vaultListGeneration || page != Page.HIDDEN || isFinishing || isDestroyed) return@runOnUiThread
                 subtitle.text = "${files.size} 个已加密项目 · 仅保存在本机"
