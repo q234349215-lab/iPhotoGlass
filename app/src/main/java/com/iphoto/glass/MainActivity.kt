@@ -83,8 +83,18 @@ class MainActivity : FragmentActivity() {
     private var vaultNeedsReauth = false
     private var returnedFromBackground = false
 
+    private fun cleanupSensitiveTempFiles() {
+        cacheDir.listFiles()?.filter {
+            it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")
+        }?.forEach { it.delete() }
+        vaultDir().listFiles()?.filter {
+            it.isFile && it.name.startsWith(".import_") && it.name.endsWith(".pending")
+        }?.forEach { it.delete() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cleanupSensitiveTempFiles()
         buildShell()
         if (hasMediaPermission()) refreshMedia() else requestMediaPermission()
     }
