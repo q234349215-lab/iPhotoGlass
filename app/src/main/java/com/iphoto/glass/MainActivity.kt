@@ -2174,22 +2174,36 @@ class MainActivity : FragmentActivity() {
                         output.write(mimeBytes)
                         output.write(cipher.iv)
                         val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            if (Thread.currentThread().isInterrupted || importGeneration != vaultImportGeneration || isFinishing || isDestroyed) {
-                                throw java.io.InterruptedIOException("隐藏相簿导入已取消")
+                        try {
+                            while (true) {
+                                if (Thread.currentThread().isInterrupted || importGeneration != vaultImportGeneration || isFinishing || isDestroyed) {
+                                    throw java.io.InterruptedIOException("隐藏相簿导入已取消")
+                                }
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                totalRead += count
+                                val encrypted = cipher.update(buffer, 0, count)
+                                if (encrypted != null) {
+                                    try {
+                                        if (encrypted.isNotEmpty()) output.write(encrypted)
+                                    } finally {
+                                        encrypted.fill(0)
+                                    }
+                                }
                             }
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            if (count == 0) continue
-                            totalRead += count
-                            val encrypted = cipher.update(buffer, 0, count)
-                            if (encrypted != null && encrypted.isNotEmpty()) output.write(encrypted)
+                            require(totalRead > 0L) { "所选文件为空" }
+                            val finalBytes = cipher.doFinal()
+                            try {
+                                if (finalBytes.isNotEmpty()) output.write(finalBytes)
+                            } finally {
+                                finalBytes.fill(0)
+                            }
+                            output.flush()
+                            rawOutput.fd.sync()
+                        } finally {
+                            buffer.fill(0)
                         }
-                        require(totalRead > 0L) { "所选文件为空" }
-                        val finalBytes = cipher.doFinal()
-                        if (finalBytes.isNotEmpty()) output.write(finalBytes)
-                        output.flush()
-                        rawOutput.fd.sync()
                     }
                 }
                 val expectedEncryptedSize = 5L + 1L + mimeBytes.size + 12L + totalRead + 16L
