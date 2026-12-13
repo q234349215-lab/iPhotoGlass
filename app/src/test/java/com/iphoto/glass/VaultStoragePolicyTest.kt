@@ -20,6 +20,8 @@ class VaultStoragePolicyTest {
         try {
             val ordinary = File(directory, "photo.jpg").apply { writeText("image") }
             val misleadingDirectory = File(directory, "folder.ivault").apply { mkdir() }
+            assertFalse(VaultStoragePolicy.isEncryptedVaultFile(ordinary))
+            assertFalse(VaultStoragePolicy.isEncryptedVaultFile(misleadingDirectory))
             assertFalse(VaultStoragePolicy.hasEncryptedVaultItems(arrayOf(ordinary, misleadingDirectory)))
         } finally {
             directory.deleteRecursively()
@@ -31,6 +33,7 @@ class VaultStoragePolicyTest {
         val directory = Files.createTempDirectory("vault-policy-test").toFile()
         try {
             val encrypted = File(directory, "existing.IVault").apply { writeText("ciphertext") }
+            assertTrue(VaultStoragePolicy.isEncryptedVaultFile(encrypted))
             assertTrue(VaultStoragePolicy.hasEncryptedVaultItems(arrayOf(encrypted)))
         } finally {
             directory.deleteRecursively()
