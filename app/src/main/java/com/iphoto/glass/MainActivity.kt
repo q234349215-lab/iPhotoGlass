@@ -2111,10 +2111,21 @@ class MainActivity : FragmentActivity() {
                 if (count < 0) break
                 if (count == 0) continue
                 val plain = cipher.update(buffer, 0, count)
-                if (plain != null) verifiedPlainSize += plain.size
+                if (plain != null) {
+                    try {
+                        verifiedPlainSize += plain.size
+                    } finally {
+                        plain.fill(0)
+                    }
+                }
             }
             val finalPlain = cipher.doFinal()
-            verifiedPlainSize += finalPlain.size
+            try {
+                verifiedPlainSize += finalPlain.size
+            } finally {
+                finalPlain.fill(0)
+                buffer.fill(0)
+            }
             check(verifiedPlainSize == expectedPlainSize) { "加密内容完整性校验失败" }
         }
     }
@@ -2364,10 +2375,21 @@ class MainActivity : FragmentActivity() {
                         val count = input.read(buffer)
                         if (count < 0) break
                         val plainChunk = cipher.update(buffer, 0, count)
-                        if (plainChunk != null && plainChunk.isNotEmpty()) output.write(plainChunk)
+                        if (plainChunk != null) {
+                            try {
+                                if (plainChunk.isNotEmpty()) output.write(plainChunk)
+                            } finally {
+                                plainChunk.fill(0)
+                            }
+                        }
                     }
                     val finalChunk = cipher.doFinal()
-                    if (finalChunk.isNotEmpty()) output.write(finalChunk)
+                    try {
+                        if (finalChunk.isNotEmpty()) output.write(finalChunk)
+                    } finally {
+                        finalChunk.fill(0)
+                        buffer.fill(0)
+                    }
                 }
             }
             return temp
