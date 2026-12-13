@@ -2,6 +2,7 @@ package com.iphoto.glass
 
 import java.io.File
 import java.nio.file.Files
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +34,40 @@ class VaultStoragePolicyTest {
             assertTrue(VaultStoragePolicy.hasEncryptedVaultItems(arrayOf(encrypted)))
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun acceptsOnlyImageAndVideoMimeTokens() {
+        assertTrue(VaultStoragePolicy.isSupportedMediaMime("image/jpeg"))
+        assertTrue(VaultStoragePolicy.isSupportedMediaMime("video/mp4"))
+        assertTrue(VaultStoragePolicy.isSupportedMediaMime("image/svg+xml"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("application/pdf"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("/jpeg"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/jpeg\\n"))
+        assertFalse(VaultStoragePolicy.isSupportedMediaMime("image/*"))
+    }
+
+    @Test
+    fun computesEncryptedContainerSizeIncludingHeaderIvAndGcmTag() {
+        // 5-byte magic + 1-byte MIME length + MIME + 12-byte IV + plaintext + 16-byte GCM tag.
+        assertEquals(34L + 10L + 1024L, VaultStoragePolicy.expectedEncryptedSize(10, 1024L))
+    }
+
+    @Test
+    fun rejectsInvalidEncryptedContainerSizeInputsAndOverflow() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            VaultStoragePolicy.expectedEncryptedSize(0, 1L)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            VaultStoragePolicy.expectedEncryptedSize(256, 1L)
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            VaultStoragePolicy.expectedEncryptedSize(10, 0L)
+        }
+        org.junit.Assert.assertThrows(ArithmeticException::class.java) {
+            VaultStoragePolicy.expectedEncryptedSize(10, Long.MAX_VALUE)
         }
     }
 }
