@@ -1269,10 +1269,29 @@ class MainActivity : FragmentActivity() {
         })
         val tapDetector = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(event: MotionEvent): Boolean {
-                val targetScale = if (photo.scaleX > 1.05f) 1f else 2.5f
-                photo.animate().scaleX(targetScale).scaleY(targetScale).setDuration(190).withEndAction {
-                    if (targetScale <= 1f) resetTransform() else clampPhotoPan()
-                }.start()
+                photo.animate().cancel()
+                val currentScale = photo.scaleX.coerceAtLeast(1f)
+                val targetScale = if (currentScale > 1.05f) 1f else 2.5f
+                val targetX: Float
+                val targetY: Float
+                if (targetScale <= 1f) {
+                    targetX = 0f
+                    targetY = 0f
+                } else {
+                    val centerX = photo.width / 2f
+                    val centerY = photo.height / 2f
+                    targetX = photo.translationX + (event.x - centerX - photo.translationX) *
+                        (1f - targetScale / currentScale)
+                    targetY = photo.translationY + (event.y - centerY - photo.translationY) *
+                        (1f - targetScale / currentScale)
+                }
+                photo.animate()
+                    .scaleX(targetScale).scaleY(targetScale)
+                    .translationX(targetX).translationY(targetY)
+                    .setDuration(190)
+                    .withEndAction {
+                        if (targetScale <= 1f) resetTransform() else clampPhotoPan()
+                    }.start()
                 return true
             }
         })
