@@ -124,12 +124,15 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(8), dp(4), dp(8))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(238, 255, 255, 255))
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), Color.argb(180, 255, 255, 255))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(218, 255, 255, 255), Color.argb(190, 242, 245, 250))
+            ).apply {
+                cornerRadius = dp(30).toFloat()
+                setStroke(dp(1), Color.argb(210, 255, 255, 255))
             }
-            elevation = dp(12).toFloat()
+            elevation = dp(18).toFloat()
+            clipToOutline = true
         }
         navItems.clear()
         listOf(
@@ -440,8 +443,28 @@ class MainActivity : FragmentActivity() {
 
     private fun openViewer(item: MediaItem) {
         if (item.isVideo) {
-            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            try { startActivity(intent) } catch (_: Exception) { Toast.makeText(this, "没有可用的视频播放器", Toast.LENGTH_SHORT).show() }
+            val player = android.widget.VideoView(this).apply {
+                setBackgroundColor(Color.BLACK)
+                setVideoURI(item.uri)
+                val controller = android.widget.MediaController(this@MainActivity)
+                controller.setAnchorView(this)
+                setMediaController(controller)
+            }
+            val dialog = AlertDialog.Builder(this)
+                .setView(player)
+                .setNegativeButton("关闭") { _, _ -> player.stopPlayback() }
+                .create()
+            dialog.setOnDismissListener { player.stopPlayback() }
+            dialog.show()
+            dialog.window?.setLayout(-1, -1)
+            player.setOnPreparedListener { media ->
+                media.isLooping = false
+                player.start()
+            }
+            player.setOnErrorListener { _, _, _ ->
+                Toast.makeText(this, "视频无法播放，可能是格式或编码不受支持", Toast.LENGTH_LONG).show()
+                true
+            }
             return
         }
         val imageItems = allItems.filter { !it.isVideo }
