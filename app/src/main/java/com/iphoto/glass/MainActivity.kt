@@ -1472,14 +1472,14 @@ class MainActivity : FragmentActivity() {
             confirm.setOnClickListener {
                 val pinChars = input.text.toString().toCharArray()
                 if (pinChars.size !in 6..64) {
-                    pinChars.fill('\\u0000')
+                    pinChars.fill('\u0000')
                     input.error = "密码长度需要为 6 到 64 位"
                     return@setOnClickListener
                 }
                 if (!first) {
                     val remaining = prefs.getLong("vault_pin_lock_until", 0L) - System.currentTimeMillis()
                     if (remaining > 0L) {
-                        pinChars.fill('\\u0000')
+                        pinChars.fill('\u0000')
                         input.text.clear()
                         input.error = "尝试次数过多，请等待 ${(remaining + 999L) / 1000L} 秒"
                         return@setOnClickListener
@@ -1511,7 +1511,7 @@ class MainActivity : FragmentActivity() {
                     } catch (e: Exception) {
                         failure = e.message ?: "验证失败"
                     } finally {
-                        pinChars.fill('\\u0000')
+                        pinChars.fill('\u0000')
                     }
                     runOnUiThread {
                         if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
@@ -1561,7 +1561,7 @@ class MainActivity : FragmentActivity() {
                 .generateSecret(spec).encoded.joinToString("") { b -> "%02x".format(b) }
         } finally {
             spec.clearPassword()
-            password.fill('\\u0000')
+            password.fill('\u0000')
         }
     }
     private fun hexToBytes(value: String): ByteArray = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
