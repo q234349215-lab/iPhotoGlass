@@ -52,6 +52,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var content: LinearLayout
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
+    private lateinit var selectButton: TextView
     private lateinit var search: EditText
     private val prefs by lazy { getSharedPreferences("iphoto_prefs", MODE_PRIVATE) }
     private val blue = Color.rgb(0, 122, 255)
@@ -90,7 +91,19 @@ class MainActivity : FragmentActivity() {
         }
         title = text("照片", 34f, ink, true)
         subtitle = text("整理你的美好瞬间", 13f, muted)
-        header.addView(title)
+        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        selectButton = text("选择", 15f, blue, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(4), dp(8))
+            setOnClickListener {
+                selecting = !selecting
+                if (!selecting) selectedItems.clear()
+                renderPage()
+            }
+        }
+        titleRow.addView(selectButton)
+        header.addView(titleRow)
         header.addView(subtitle)
         search = EditText(this).apply {
             hint = "搜索照片、视频或地点"
@@ -119,8 +132,7 @@ class MainActivity : FragmentActivity() {
         navItems.clear()
         listOf(
             Triple("▦", "照片", Page.PHOTOS), Triple("▤", "相簿", Page.ALBUMS),
-            Triple("♡", "收藏", Page.FAVORITES), Triple("⌕", "搜索", Page.SEARCH),
-            Triple("◉", "隐藏", Page.HIDDEN)
+            Triple("♡", "为你推荐", Page.FAVORITES), Triple("⌕", "搜索", Page.SEARCH)
         ).forEach { (icon, label, target) ->
             val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)) }
             b.addView(text(icon, 21f, if (target == page) blue else muted, target == page))
@@ -214,6 +226,8 @@ class MainActivity : FragmentActivity() {
             Page.FAVORITES -> "你标记的美好瞬间"
         }
         search.visibility = if (page == Page.SEARCH) View.VISIBLE else View.GONE
+        selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH) View.VISIBLE else View.GONE
+        selectButton.text = if (selecting) "完成" else "选择"
         when (page) {
             Page.ALBUMS -> showAlbums()
             Page.HIDDEN -> showVault()
@@ -232,6 +246,22 @@ class MainActivity : FragmentActivity() {
         val scroller = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(16)) }
         val groups = allItems.groupBy { it.bucket }.toList().sortedByDescending { it.second.size }
+        val utilityRows = listOf(
+            Triple("♡", "个人收藏", Page.FAVORITES),
+            Triple("🔒", "已隐藏", Page.HIDDEN)
+        )
+        utilityRows.forEach { (icon, label, target) ->
+            val utility = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = rounded(Color.WHITE, dp(16).toFloat())
+            }
+            utility.addView(text(icon, 22f, blue, true))
+            utility.addView(text(label, 15f, ink, true), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+            utility.addView(text("›", 24f, muted))
+            utility.setOnClickListener { navigate(target) }
+            list.addView(utility, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(8) })
+        }
         groups.forEach { (name, items) ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
