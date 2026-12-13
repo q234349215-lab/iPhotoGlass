@@ -78,6 +78,7 @@ class MainActivity : FragmentActivity() {
     private var activeVaultImportProgress: android.app.Dialog? = null
     private var vaultOpenGeneration = 0L
     private var vaultListGeneration = 0L
+    private var vaultNeedsReauth = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,9 +93,19 @@ class MainActivity : FragmentActivity() {
             (it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")) &&
                 it.lastModified() < staleBefore
         }?.forEach { it.delete() }
+        if (page == Page.HIDDEN && vaultNeedsReauth) {
+            vaultNeedsReauth = false
+            authenticateVault { renderPage() }
+        }
     }
 
     override fun onStop() {
+        // Never leave decrypted vault content visible after the app is backgrounded.
+        if (page == Page.HIDDEN) {
+            vaultNeedsReauth = true
+            content.removeAllViews()
+            subtitle.text = "隐藏相簿已锁定"
+        }
         // Invalidate in-flight decryptions before cleaning any temporary plaintext.
         vaultOpenGeneration++
         vaultListGeneration++
