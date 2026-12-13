@@ -79,7 +79,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        cacheDir.listFiles()?.filter { it.name.startsWith("vault_preview_") }?.forEach { it.delete() }
+        cacheDir.listFiles()?.filter { it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_") }?.forEach { it.delete() }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -867,21 +867,72 @@ class MainActivity : FragmentActivity() {
             cipher.init(Cipher.DECRYPT_MODE, getVaultKey(), GCMParameterSpec(128, iv))
             val plain = cipher.doFinal(encrypted)
             if (mime.startsWith("video/")) {
-                val ext = when (mime.substringAfter("/", "")) { "quicktime" -> "mov"; "webm" -> "webm"; else -> "mp4" }
-                val temp = File(cacheDir, "vault_preview_${System.currentTimeMillis()}.$ext")
+                val ext = when (mime.substringAfter("/", "")) {
+                    "quicktime" -> "mov"
+                    "webm" -> "webm"
+                    "3gpp" -> "3gp"
+                    else -> "mp4"
+                }
+                val temp = File(cacheDir, "vault_play_${System.currentTimeMillis()}.$ext")
                 temp.writeBytes(plain)
-                val contentUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", temp)
-                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(contentUri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                startActivity(Intent.createChooser(intent, "播放隐藏视频"))
+                val player = ExoPlayer.Builder(this).build()
+                val playerView = PlayerView(this).apply {
+                    useController = true
+                    controllerAutoShow = true
+                    controllerShowTimeoutMs = 3500
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    setKeepContentOnPlayerReset(true)
+                    setShutterBackgroundColor(Color.BLACK)
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    this.player = player
+                }
+                val frame = FrameLayout(this).apply {
+                    setBackgroundColor(Color.BLACK)
+                    addView(playerView, FrameLayout.LayoutParams(-1, -1))
+                }
+                val close = text("×", 34f, Color.WHITE).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
+                }
+                frame.addView(close, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.START).apply {
+                    setMargins(dp(16), dp(28), 0, 0)
+                })
+                val dialog = immersiveDialog(frame)
+                close.setOnClickListener { dialog.dismiss() }
+                dialog.setOnDismissListener {
+                    playerView.player = null
+                    player.release()
+                    temp.delete()
+                }
+                player.setMediaItem(ExoMediaItem.fromUri(Uri.fromFile(temp)))
+                player.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        Toast.makeText(this@MainActivity, "隐藏视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                    }
+                })
+                player.prepare()
+                player.playWhenReady = true
+                plain.fill(0)
             } else {
                 val bitmap = BitmapFactory.decodeByteArray(plain, 0, plain.size)
+                plain.fill(0)
                 if (bitmap == null) Toast.makeText(this, "暂不支持预览该文件类型", Toast.LENGTH_SHORT).show()
                 else {
-                    val image = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
-                    AlertDialog.Builder(this).setView(image).setPositiveButton("关闭", null).show().window?.setLayout(-1, -1)
+                    val frame = FrameLayout(this).apply {
+                        setBackgroundColor(Color.BLACK)
+                        addView(ImageView(this@MainActivity).apply {
+                            setImageBitmap(bitmap)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            adjustViewBounds = true
+                        }, FrameLayout.LayoutParams(-1, -1))
+                    }
+                    val dialog = immersiveDialog(frame)
+                    frame.setOnClickListener { dialog.dismiss() }
                 }
             }
-        } catch (_: Exception) { Toast.makeText(this, "解密失败，文件可能已损坏", Toast.LENGTH_SHORT).show() }
+        } catch (_: Exception) {
+            Toast.makeText(this, "解密失败，文件可能已损坏", Toast.LENGTH_SHORT).show()
+        }
     }
 
     @Deprecated("Deprecated in Android API")
