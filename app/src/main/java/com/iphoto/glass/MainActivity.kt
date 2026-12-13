@@ -1799,6 +1799,8 @@ class MainActivity : FragmentActivity() {
                         if (finalBytes.isNotEmpty()) output.write(finalBytes)
                     }
                 }
+                val expectedEncryptedSize = 5L + 1L + mimeBytes.size + 12L + totalRead + 16L
+                check(pending.length() == expectedEncryptedSize) { "加密文件校验失败，写入可能不完整" }
                 check(pending.renameTo(target)) { "无法完成加密文件写入" }
                 pending = null
             } catch (e: Exception) {
