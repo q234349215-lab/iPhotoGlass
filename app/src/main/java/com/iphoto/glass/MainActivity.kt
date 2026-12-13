@@ -1119,7 +1119,13 @@ class MainActivity : FragmentActivity() {
         }
         fun displayImage() {
             val current = images[index]
-            Glide.with(this).load(current.uri).fitCenter().into(photo)
+            Glide.with(photo)
+                .load(current.uri)
+                .fitCenter()
+                .dontAnimate()
+                .placeholder(android.graphics.drawable.ColorDrawable(Color.BLACK))
+                .error(android.graphics.drawable.ColorDrawable(Color.BLACK))
+                .into(photo)
             filename.text = current.name
             counter.text = "${index + 1} / ${images.size}"
             resetTransform()
