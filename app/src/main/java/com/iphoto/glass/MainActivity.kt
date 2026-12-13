@@ -1885,7 +1885,7 @@ class MainActivity : FragmentActivity() {
                             confirm.text = "确定"
                             input.error = failure ?: "验证失败，请重试"
                         } else if (valid) {
-                            if (!first) prefs.edit()
+                            prefs.edit()
                                 .remove("vault_pin_failures")
                                 .remove("vault_pin_lock_until")
                                 .putInt("vault_pin_lock_level", 0)
