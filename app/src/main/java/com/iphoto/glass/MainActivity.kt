@@ -75,6 +75,7 @@ class MainActivity : FragmentActivity() {
     private var activeVaultDialog: android.app.Dialog? = null
     private var activeVaultPlaybackFile: File? = null
     private var activeVaultProgress: android.app.Dialog? = null
+    private var activeVaultImportProgress: android.app.Dialog? = null
     private var vaultOpenGeneration = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,6 +98,8 @@ class MainActivity : FragmentActivity() {
         vaultOpenGeneration++
         activeVaultProgress?.dismiss()
         activeVaultProgress = null
+        activeVaultImportProgress?.dismiss()
+        activeVaultImportProgress = null
         activeVaultDialog?.dismiss()
         activeVaultDialog = null
         activeVaultPlaybackFile?.delete()
@@ -1592,6 +1595,7 @@ class MainActivity : FragmentActivity() {
         }
         progress.show()
         progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        activeVaultImportProgress = progress
         mediaExecutor.execute {
             var target: File? = null
             var pending: File? = null
@@ -1640,8 +1644,10 @@ class MainActivity : FragmentActivity() {
                 failure = e.message ?: "未知错误"
             }
             runOnUiThread {
-                if (!isFinishing) {
-                    progress.dismiss()
+                if (activeVaultImportProgress === progress) activeVaultImportProgress = null
+                val shouldNotify = !isFinishing && !isDestroyed && progress.isShowing
+                progress.dismiss()
+                if (shouldNotify) {
                     if (failure == null) {
                         Toast.makeText(this, "已加密导入。原照片仍保留在原位置，请确认后自行删除原件。", Toast.LENGTH_LONG).show()
                         if (page == Page.HIDDEN) showVault()
