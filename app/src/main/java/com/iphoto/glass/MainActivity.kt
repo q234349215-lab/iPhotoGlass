@@ -70,6 +70,7 @@ class MainActivity : FragmentActivity() {
     private var selecting = false
     private val pickRequest = 701
     private val mediaExecutor = Executors.newSingleThreadExecutor()
+    private val pinExecutor = Executors.newSingleThreadExecutor()
     private val navItems = linkedMapOf<Page, LinearLayout>()
     private var activeVaultDialog: android.app.Dialog? = null
     private var activeVaultPlaybackFile: File? = null
@@ -1467,78 +1468,100 @@ class MainActivity : FragmentActivity() {
             .setView(input).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
         dialog.setOnShowListener {
             dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val pin = input.text.toString()
-                if (pin.length !in 6..64) {
+            val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            confirm.setOnClickListener {
+                val pinChars = input.text.toString().toCharArray()
+                if (pinChars.size !in 6..64) {
+                    pinChars.fill('\\u0000')
                     input.error = "密码长度需要为 6 到 64 位"
                     return@setOnClickListener
                 }
                 if (!first) {
-                    val lockUntil = prefs.getLong("vault_pin_lock_until", 0L)
-                    val remaining = lockUntil - System.currentTimeMillis()
+                    val remaining = prefs.getLong("vault_pin_lock_until", 0L) - System.currentTimeMillis()
                     if (remaining > 0L) {
+                        pinChars.fill('\\u0000')
                         input.text.clear()
                         input.error = "尝试次数过多，请等待 ${(remaining + 999L) / 1000L} 秒"
                         return@setOnClickListener
                     }
                 }
-                val valid = if (first) {
-                    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-                    val hash = hashPin(pin, salt)
-                    prefs.edit().putString("pin_salt", salt.joinToString("") { b -> "%02x".format(b) })
-                        .putString("pin_hash", hash).apply()
-                    true
-                } else {
+                confirm.isEnabled = false
+                input.isEnabled = false
+                confirm.text = "正在验证…"
+                input.error = null
+                pinExecutor.execute {
+                    var valid = false
+                    var failure: String? = null
                     try {
-                        val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
-                        val expected = prefs.getString("pin_hash", null) ?: ""
-                        val actual = if (salt.size == 16 && expected.length == 64) hashPin(pin, salt) else ""
-                        MessageDigest.isEqual(
-                            expected.toByteArray(Charsets.US_ASCII),
-                            actual.toByteArray(Charsets.US_ASCII)
-                        ) && actual.isNotEmpty()
-                    } catch (_: Exception) {
-                        false
+                        if (first) {
+                            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                            val hash = hashPin(pinChars, salt)
+                            prefs.edit().putString("pin_salt", salt.joinToString("") { b -> "%02x".format(b) })
+                                .putString("pin_hash", hash).commit()
+                            valid = true
+                        } else {
+                            val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
+                            val expected = prefs.getString("pin_hash", null) ?: ""
+                            val actual = if (salt.size == 16 && expected.length == 64) hashPin(pinChars, salt) else ""
+                            valid = MessageDigest.isEqual(
+                                expected.toByteArray(Charsets.US_ASCII),
+                                actual.toByteArray(Charsets.US_ASCII)
+                            ) && actual.isNotEmpty()
+                        }
+                    } catch (e: Exception) {
+                        failure = e.message ?: "验证失败"
+                    } finally {
+                        pinChars.fill('\\u0000')
                     }
-                }
-                if (valid) {
-                    if (!first) prefs.edit()
-                        .remove("vault_pin_failures")
-                        .remove("vault_pin_lock_until")
-                        .putInt("vault_pin_lock_level", 0)
-                        .apply()
-                    dialog.dismiss()
-                    success()
-                } else {
-                    input.text.clear()
-                    val failures = prefs.getInt("vault_pin_failures", 0) + 1
-                    val editor = prefs.edit().putInt("vault_pin_failures", failures)
-                    if (failures >= 5) {
-                        val level = prefs.getInt("vault_pin_lock_level", 0).coerceAtMost(5)
-                        val lockMillis = 30_000L * (1L shl level)
-                        editor.putLong("vault_pin_lock_until", System.currentTimeMillis() + lockMillis)
-                            .putInt("vault_pin_failures", 0)
-                            .putInt("vault_pin_lock_level", (level + 1).coerceAtMost(5))
-                        input.error = "连续输错 5 次，已锁定 ${lockMillis / 1000L} 秒"
-                    } else {
-                        input.error = "密码错误，还可尝试 ${5 - failures} 次"
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
+                        if (failure != null) {
+                            confirm.isEnabled = true
+                            input.isEnabled = true
+                            confirm.text = "确定"
+                            input.error = "验证失败，请重试"
+                        } else if (valid) {
+                            if (!first) prefs.edit()
+                                .remove("vault_pin_failures")
+                                .remove("vault_pin_lock_until")
+                                .putInt("vault_pin_lock_level", 0)
+                                .apply()
+                            dialog.dismiss()
+                            success()
+                        } else {
+                            input.text.clear()
+                            val failures = prefs.getInt("vault_pin_failures", 0) + 1
+                            val editor = prefs.edit().putInt("vault_pin_failures", failures)
+                            if (failures >= 5) {
+                                val level = prefs.getInt("vault_pin_lock_level", 0).coerceAtMost(5)
+                                val lockMillis = 30_000L * (1L shl level)
+                                editor.putLong("vault_pin_lock_until", System.currentTimeMillis() + lockMillis)
+                                    .putInt("vault_pin_failures", 0)
+                                    .putInt("vault_pin_lock_level", (level + 1).coerceAtMost(5))
+                                input.error = "连续输错 5 次，已锁定 ${lockMillis / 1000L} 秒"
+                            } else {
+                                input.error = "密码错误，还可尝试 ${5 - failures} 次"
+                            }
+                            editor.apply()
+                            confirm.isEnabled = true
+                            input.isEnabled = true
+                            confirm.text = "确定"
+                        }
                     }
-                    editor.apply()
                 }
             }
         }
         dialog.show()
     }
 
-    private fun hashPin(pin: String, salt: ByteArray): String {
-        val password = pin.toCharArray()
+    private fun hashPin(password: CharArray, salt: ByteArray): String {
         val spec = PBEKeySpec(password, salt, 120000, 256)
         return try {
             SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
                 .generateSecret(spec).encoded.joinToString("") { b -> "%02x".format(b) }
         } finally {
             spec.clearPassword()
-            password.fill('\u0000')
+            password.fill('\\u0000')
         }
     }
     private fun hexToBytes(value: String): ByteArray = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
