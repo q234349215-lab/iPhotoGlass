@@ -2056,15 +2056,26 @@ class MainActivity : FragmentActivity() {
 
     private fun hashPin(password: CharArray, salt: ByteArray): String {
         val spec = PBEKeySpec(password, salt, 120000, 256)
+        var derivedBytes: ByteArray? = null
         return try {
-            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                .generateSecret(spec).encoded.joinToString("") { b -> "%02x".format(b) }
+            derivedBytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded
+            derivedBytes.joinToString("") { b -> "%02x".format(b) }
         } finally {
             spec.clearPassword()
+            derivedBytes?.fill(0)
             password.fill('\u0000')
         }
     }
-    private fun hexToBytes(value: String): ByteArray = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+    private fun hexToBytes(value: String): ByteArray {
+        require(value.length % 2 == 0 && value.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+            "密码校验数据格式无效"
+        }
+        return ByteArray(value.length / 2) { index ->
+            value.substring(index * 2, index * 2 + 2).toInt(16).toByte()
+        }
+    }
 
     private fun getVaultKey(createIfMissing: Boolean = true): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
