@@ -461,8 +461,6 @@ class MainActivity : FragmentActivity() {
                 setKeepContentOnPlayerReset(true)
                 setShutterBackgroundColor(Color.BLACK)
                 setBackgroundColor(Color.BLACK)
-                // TextureView avoids SurfaceView overlay issues in dialog-hosted playback.
-                setSurfaceType(PlayerView.SURFACE_TYPE_TEXTURE_VIEW)
                 player = exoPlayer
             }
             val dialog = AlertDialog.Builder(this)
