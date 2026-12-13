@@ -224,7 +224,7 @@ class MainActivity : FragmentActivity() {
         }
         setContentView(root)
         val glassDialog = android.app.Dialog(this, R.style.NavGlassDialog).apply {
-            setContentView(nav, ViewGroup.LayoutParams(-1, dp(68)))
+            setContentView(nav, FrameLayout.LayoutParams(-1, dp(68), Gravity.CENTER))
             setCancelable(false)
             setCanceledOnTouchOutside(false)
             setOnKeyListener { _, keyCode, event ->
