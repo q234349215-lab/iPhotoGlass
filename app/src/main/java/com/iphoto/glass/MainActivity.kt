@@ -952,17 +952,35 @@ class MainActivity : FragmentActivity() {
         }.show()
     }
 
-    private fun exifRotation(uri: Uri): Float {
+    private fun exifOrientation(uri: Uri): Int {
         return try {
             contentResolver.openInputStream(uri)?.use { input ->
-                ExifInterface(input).rotationDegrees.toFloat()
-            } ?: 0f
-        } catch (_: Exception) { 0f }
+                ExifInterface(input).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
     }
 
-    private fun rotateBitmap(bitmap: android.graphics.Bitmap, degrees: Float): android.graphics.Bitmap {
-        if (degrees == 0f) return bitmap
-        val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+    private fun applyExifOrientation(bitmap: android.graphics.Bitmap, orientation: Int): android.graphics.Bitmap {
+        val matrix = android.graphics.Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(-90f)
+            else -> return bitmap
+        }
         return android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
@@ -974,8 +992,8 @@ class MainActivity : FragmentActivity() {
         while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
         val decodedPreview = try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } } catch (_: Exception) { null }
         if (decodedPreview == null) { Toast.makeText(this, "照片加载失败", Toast.LENGTH_SHORT).show(); return }
-        val exifDegrees = exifRotation(item.uri)
-        val bitmap = try { rotateBitmap(decodedPreview, exifDegrees) } catch (e: Exception) { decodedPreview }
+        val exifOrientation = exifOrientation(item.uri)
+        val bitmap = try { applyExifOrientation(decodedPreview, exifOrientation) } catch (e: Exception) { decodedPreview }
         if (bitmap !== decodedPreview && !decodedPreview.isRecycled) decodedPreview.recycle()
 
         var rotation = 0f
@@ -1045,7 +1063,7 @@ class MainActivity : FragmentActivity() {
                     try {
                         val decodedOriginal = contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it) }
                             ?: throw IllegalStateException("无法读取原始照片")
-                        source = try { rotateBitmap(decodedOriginal, exifDegrees) } catch (e: Exception) { decodedOriginal }
+                        source = try { applyExifOrientation(decodedOriginal, exifOrientation) } catch (e: Exception) { decodedOriginal }
                         if (source !== decodedOriginal && !decodedOriginal.isRecycled) decodedOriginal.recycle()
                         val base = if (saveBrightness != 0 || saveContrast != 100) {
                             android.graphics.Bitmap.createBitmap(source!!.width, source!!.height, android.graphics.Bitmap.Config.ARGB_8888).also { destination ->
