@@ -227,6 +227,12 @@ class MainActivity : FragmentActivity() {
             setContentView(nav, ViewGroup.LayoutParams(-1, dp(68)))
             setCancelable(false)
             setCanceledOnTouchOutside(false)
+            setOnKeyListener { _, keyCode, event ->
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
+                    onBackPressedDispatcher.onBackPressed()
+                    true
+                } else false
+            }
         }
         glassDialog.window?.apply {
             setGravity(Gravity.BOTTOM)
