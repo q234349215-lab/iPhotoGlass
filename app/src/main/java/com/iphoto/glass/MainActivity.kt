@@ -1,0 +1,393 @@
+package com.iphoto.glass
+
+import android.Manifest
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+
+class MainActivity : FragmentActivity() {
+    private data class MediaItem(val uri: Uri, val name: String, val date: Long, val isVideo: Boolean, val bucket: String)
+    private enum class Page { PHOTOS, ALBUMS, SEARCH, HIDDEN, FAVORITES }
+    private var page = Page.PHOTOS
+    private var allItems = listOf<MediaItem>()
+    private var queryText = ""
+    private lateinit var root: LinearLayout
+    private lateinit var content: LinearLayout
+    private lateinit var title: TextView
+    private lateinit var subtitle: TextView
+    private lateinit var search: EditText
+    private val prefs by lazy { getSharedPreferences("iphoto_prefs", MODE_PRIVATE) }
+    private val blue = Color.rgb(0, 122, 255)
+    private val ink = Color.rgb(28, 28, 30)
+    private val muted = Color.rgb(125, 125, 130)
+    private val columns = 3
+    private val pickRequest = 701
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildShell()
+        if (hasMediaPermission()) refreshMedia() else requestMediaPermission()
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun text(value: String, size: Float, color: Int = ink, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            text = value; textSize = size; setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+
+    private fun buildShell() {
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(245,245,247)) }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(8))
+        }
+        title = text("照片", 30f, ink, true)
+        subtitle = text("整理你的美好瞬间", 13f, muted)
+        header.addView(title)
+        header.addView(subtitle)
+        search = EditText(this).apply {
+            hint = "搜索照片、视频或地点"
+            textSize = 15f
+            singleLine = true
+            setPadding(dp(14), 0, dp(14), 0)
+            background = rounded(Color.rgb(232,232,237), dp(14).toFloat())
+            visibility = View.GONE
+        }
+        header.addView(search, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(14) })
+        search.addTextChangedListener(SimpleTextWatcher { queryText = it; renderPage() })
+        root.addView(header)
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = rounded(Color.WHITE, dp(22).toFloat())
+            elevation = dp(8).toFloat()
+        }
+        listOf(
+            Triple("▦", "照片", Page.PHOTOS), Triple("▤", "相簿", Page.ALBUMS),
+            Triple("⌕", "搜索", Page.SEARCH), Triple("♡", "收藏", Page.FAVORITES),
+            Triple("◉", "隐藏", Page.HIDDEN)
+        ).forEach { (icon, label, target) ->
+            val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)) }
+            b.addView(text(icon, 21f, blue))
+            b.addView(text(label, 10f, muted))
+            b.layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+            b.setOnClickListener { navigate(target) }
+            nav.addView(b)
+        }
+        root.addView(nav, LinearLayout.LayoutParams(-1, dp(62)).apply { setMargins(dp(10), dp(4), dp(10), dp(8)) })
+        setContentView(root)
+    }
+
+    private fun rounded(color: Int, radius: Float) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color); cornerRadius = radius
+    }
+
+    private fun navigate(target: Page) {
+        page = target
+        if (target == Page.HIDDEN) {
+            authenticateVault { renderPage() }
+        } else renderPage()
+    }
+
+    private fun hasMediaPermission(): Boolean {
+        val image = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        val video = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+        val imageGranted = checkSelfPermission(image) == PackageManager.PERMISSION_GRANTED
+        val selected = Build.VERSION.SDK_INT >= 34 && checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+        return (imageGranted || selected) && video
+    }
+
+    private fun requestMediaPermission() {
+        val permissions = when {
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        requestPermissions(permissions, 100)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == 100) {
+            refreshMedia()
+        }
+    }
+
+    private fun refreshMedia() {
+        val items = mutableListOf<MediaItem>()
+        readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, items)
+        if (Build.VERSION.SDK_INT >= 29) readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, items)
+        allItems = items.sortedByDescending { it.date }
+        renderPage()
+    }
+
+    private fun readCollection(collection: Uri, video: Boolean, output: MutableList<MediaItem>) {
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+        try {
+            contentResolver.query(collection, projection, null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
+                val id = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val name = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val date = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                val bucket = c.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                while (c.moveToNext()) {
+                    val uri = Uri.withAppendedPath(collection, c.getLong(id).toString())
+                    output.add(MediaItem(uri, if (name >= 0) c.getString(name) ?: "" else "", if (date >= 0) c.getLong(date) else 0L, video, if (bucket >= 0) c.getString(bucket) ?: "其他" else "其他"))
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun renderPage() {
+        content.removeAllViews()
+        title.text = when (page) {
+            Page.PHOTOS -> "照片"; Page.ALBUMS -> "相簿"; Page.SEARCH -> "搜索"
+            Page.HIDDEN -> "已隐藏"; Page.FAVORITES -> "个人收藏"
+        }
+        subtitle.text = when (page) {
+            Page.PHOTOS -> "${allItems.size} 个项目"; Page.ALBUMS -> "按相簿整理"
+            Page.SEARCH -> "查找照片和视频"; Page.HIDDEN -> "端到端本地加密空间"
+            Page.FAVORITES -> "你标记的美好瞬间"
+        }
+        search.visibility = if (page == Page.SEARCH) View.VISIBLE else View.GONE
+        when (page) {
+            Page.ALBUMS -> showAlbums()
+            Page.HIDDEN -> showVault()
+            else -> {
+                val filtered = when (page) {
+                    Page.FAVORITES -> allItems.filter { isFavorite(it.uri) }
+                    Page.SEARCH -> allItems.filter { it.name.contains(queryText, true) || it.bucket.contains(queryText, true) }
+                    else -> allItems
+                }
+                showGrid(filtered)
+            }
+        }
+    }
+
+    private fun showAlbums() {
+        val scroller = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(16)) }
+        val groups = allItems.groupBy { it.bucket }.toList().sortedByDescending { it.second.size }
+        groups.forEach { (name, items) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(Color.WHITE, dp(16).toFloat())
+            }
+            row.addView(preview(items.first().uri, dp(64), dp(64)))
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+            labels.addView(text(name.ifBlank { "未命名相簿" }, 16f, ink, true))
+            labels.addView(text("${items.size} 个项目", 12f, muted))
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            row.setOnClickListener { showGrid(items) }
+            list.addView(row, LinearLayout.LayoutParams(-1, dp(88)).apply { bottomMargin = dp(8) })
+        }
+        scroller.addView(list); content.addView(scroller)
+    }
+
+    private fun showGrid(items: List<MediaItem>) {
+        val scroll = ScrollView(this)
+        val grid = GridLayout(this).apply { columnCount = columns; setPadding(dp(2), dp(2), dp(2), dp(8)) }
+        val width = (resources.displayMetrics.widthPixels - dp(4)) / columns
+        items.forEach { item ->
+            val cell = FrameLayout(this).apply {
+                layoutParams = ViewGroup.LayoutParams(width, width)
+                addView(preview(item.uri, width, width))
+                if (item.isVideo) addView(text("▶", 18f, Color.WHITE, true).apply {
+                    setShadowLayer(4f, 1f, 1f, Color.BLACK)
+                    layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0,0,dp(8),dp(6)) }
+                })
+                setOnClickListener { openViewer(item) }
+                setOnLongClickListener { toggleFavorite(item); true }
+            }
+            grid.addView(cell)
+        }
+        scroll.addView(grid); content.addView(scroll)
+        if (items.isEmpty()) {
+            content.addView(text(if (page == Page.HIDDEN) "暂无隐藏项目" else "这里还没有内容", 15f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
+        }
+    }
+
+    private fun preview(uri: Uri, w: Int, h: Int): ImageView {
+        return ImageView(this).apply {
+            layoutParams = ViewGroup.LayoutParams(w, h)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            try { setImageURI(uri) } catch (_: Exception) { setBackgroundColor(Color.LTGRAY) }
+        }
+    }
+
+    private fun openViewer(item: MediaItem) {
+        if (item.isVideo) {
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try { startActivity(intent) } catch (_: Exception) { Toast.makeText(this, "没有可用的视频播放器", Toast.LENGTH_SHORT).show() }
+            return
+        }
+        val image = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(item.uri); setBackgroundColor(Color.BLACK) }
+        val dialog = AlertDialog.Builder(this).setView(image).setNegativeButton("关闭", null)
+            .setNeutralButton(if (isFavorite(item.uri)) "取消收藏" else "收藏") { _, _ -> toggleFavorite(item) }
+            .setPositiveButton("更多") { _, _ -> itemActions(item) }.create()
+        dialog.show()
+        dialog.window?.setLayout(-1, -1)
+    }
+
+    private fun itemActions(item: MediaItem) {
+        AlertDialog.Builder(this).setItems(arrayOf("分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
+            when (which) {
+                0 -> { val send = Intent(Intent.ACTION_SEND).setType(if (item.isVideo) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, item.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(send, "分享")) }
+                1 -> importToVault(item.uri)
+                2 -> toggleFavorite(item)
+            }
+        }.show()
+    }
+
+    private fun favoriteKey(uri: Uri) = uri.toString()
+    private fun isFavorite(uri: Uri) = prefs.getStringSet("favorites", emptySet())?.contains(favoriteKey(uri)) == true
+    private fun toggleFavorite(item: MediaItem) {
+        val set = prefs.getStringSet("favorites", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!set.add(favoriteKey(item.uri))) set.remove(favoriteKey(item.uri))
+        prefs.edit().putStringSet("favorites", set).apply()
+        Toast.makeText(this, if (set.contains(favoriteKey(item.uri))) "已加入收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
+        if (page == Page.FAVORITES) renderPage()
+    }
+
+    private fun vaultDir() = File(filesDir, "vault").apply { mkdirs() }
+    private fun authenticateVault(onSuccess: () -> Unit) {
+        if (prefs.getString("pin_hash", null) == null) {
+            pinDialog(true) { onSuccess() }
+            return
+        }
+        val executor = Executors.newSingleThreadExecutor()
+        val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { runOnUiThread { onSuccess() } }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { runOnUiThread { if (errorCode != BiometricPrompt.ERROR_USER_CANCELED) pinDialog(false) { onSuccess() } } }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder().setTitle("解锁隐藏相簿").setSubtitle("使用指纹或设备生物识别验证").setNegativeButtonText("使用密码").build()
+        try { prompt.authenticate(info) } catch (_: Exception) { pinDialog(false) { onSuccess() } }
+    }
+
+    private fun pinDialog(first: Boolean, success: () -> Unit) {
+        val input = EditText(this).apply { inputType = 129; hint = if (first) "设置至少 6 位数字密码" else "输入隐藏相簿密码" }
+        AlertDialog.Builder(this).setTitle(if (first) "设置隐藏相簿密码" else "输入密码")
+            .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
+            .setView(input).setNegativeButton("取消", null).setPositiveButton("确定") { _, _ ->
+                val pin = input.text.toString()
+                if (pin.length < 6) { Toast.makeText(this, "密码至少需要 6 位", Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                if (first) {
+                    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                    prefs.edit().putString("pin_salt", salt.joinToString("") { b -> "%02x".format(b) })
+                        .putString("pin_hash", hashPin(pin, salt)).apply()
+                    success()
+                } else {
+                    val salt = hexToBytes(prefs.getString("pin_salt", "") ?: "")
+                    if (hashPin(pin, salt) == prefs.getString("pin_hash", null)) success()
+                    else Toast.makeText(this, "密码错误", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
+    private fun hashPin(pin: String, salt: ByteArray): String {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120000, 256)
+        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded.joinToString("") { b -> "%02x".format(b) }
+    }
+    private fun hexToBytes(value: String): ByteArray = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+    private fun getVaultKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey("iphoto_vault_key", null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder("iphoto_vault_key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun importToVault(uri: Uri) {
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, getVaultKey())
+            val encrypted = cipher.doFinal(bytes)
+            val name = "hidden_${System.currentTimeMillis()}.bin"
+            File(vaultDir(), name).writeBytes(cipher.iv + encrypted)
+            Toast.makeText(this, "已加密导入。原照片仍保留在原位置，请确认后自行删除原件。", Toast.LENGTH_LONG).show()
+            if (page == Page.HIDDEN) showVault()
+        } catch (e: Exception) { Toast.makeText(this, "导入失败：${e.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun showVault() {
+        content.removeAllViews()
+        val actions = Button(this).apply { text = "＋  导入照片或视频（加密副本）"; setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).addCategory(Intent.CATEGORY_OPENABLE)
+            startActivityForResult(intent, pickRequest)
+        } }
+        content.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
+        val files = vaultDir().listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()
+        files.forEach { file ->
+            val row = TextView(this).apply {
+                text = "🔒  ${file.name}     ·     已加密"
+                textSize = 14f; setTextColor(ink); setPadding(dp(16), dp(18), dp(16), dp(18))
+                background = rounded(Color.WHITE, dp(14).toFloat())
+                setOnClickListener { viewVaultFile(file) }
+                setOnLongClickListener { AlertDialog.Builder(this@MainActivity).setMessage("删除这个加密文件？").setNegativeButton("取消", null).setPositiveButton("删除") { _, _ -> file.delete(); showVault() }.show(); true }
+            }
+            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(4)) })
+        }
+        if (files.isEmpty()) content.addView(text("隐藏相簿目前为空", 14f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(35), 0, 0) })
+    }
+
+    private fun viewVaultFile(file: File) {
+        try {
+            val data = file.readBytes()
+            val iv = data.copyOfRange(0, 12)
+            val encrypted = data.copyOfRange(12, data.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getVaultKey(), GCMParameterSpec(128, iv))
+            val plain = cipher.doFinal(encrypted)
+            val bitmap = BitmapFactory.decodeByteArray(plain, 0, plain.size)
+            if (bitmap == null) Toast.makeText(this, "暂不支持预览该文件类型", Toast.LENGTH_SHORT).show()
+            else {
+                val image = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+                AlertDialog.Builder(this).setView(image).setPositiveButton("关闭", null).show().window?.setLayout(-1, -1)
+            }
+        } catch (_: Exception) { Toast.makeText(this, "解密失败，文件可能已损坏", Toast.LENGTH_SHORT).show() }
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == pickRequest && resultCode == RESULT_OK) data?.data?.let { importToVault(it) }
+    }
+
+    private class SimpleTextWatcher(val changed: (String) -> Unit) : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { changed(s?.toString() ?: "") }
+        override fun afterTextChanged(s: android.text.Editable?) {}
+    }
+}
