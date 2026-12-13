@@ -126,6 +126,19 @@ class VaultStoragePolicyTest {
     }
 
     @Test
+    fun imageDecodeSamplingFitsLargeImagesWithinScreenBounds() {
+        assertEquals(4, VaultStoragePolicy.calculateInSampleSize(4000, 3000, 1080, 1920))
+        assertEquals(2, VaultStoragePolicy.calculateInSampleSize(3000, 4000, 1080, 2400))
+        assertEquals(1, VaultStoragePolicy.calculateInSampleSize(800, 600, 1080, 1920))
+    }
+
+    @Test
+    fun invalidImageDecodeDimensionsFallBackToFullResolution() {
+        assertEquals(1, VaultStoragePolicy.calculateInSampleSize(0, 3000, 1080, 1920))
+        assertEquals(1, VaultStoragePolicy.calculateInSampleSize(4000, 3000, 0, 1920))
+    }
+
+    @Test
     fun computesEncryptedContainerSizeIncludingHeaderIvAndGcmTag() {
         // 5-byte magic + 1-byte MIME length + MIME + 12-byte IV + plaintext + 16-byte GCM tag.
         assertEquals(34L + 10L + 1024L, VaultStoragePolicy.expectedEncryptedSize(10, 1024L))
