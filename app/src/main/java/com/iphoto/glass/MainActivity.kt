@@ -1505,6 +1505,7 @@ class MainActivity : FragmentActivity() {
                     if (!first) prefs.edit()
                         .remove("vault_pin_failures")
                         .remove("vault_pin_lock_until")
+                        .putInt("vault_pin_lock_level", 0)
                         .apply()
                     dialog.dismiss()
                     success()
@@ -1620,6 +1621,27 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun vaultMimeLabel(file: File): String {
+        return try {
+            java.io.DataInputStream(file.inputStream().buffered()).use { input ->
+                val prefix = ByteArray(5)
+                input.readFully(prefix)
+                if (!prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))) {
+                    "照片或媒体"
+                } else {
+                    val length = input.readUnsignedByte()
+                    require(length in 1..255)
+                    val mime = String(ByteArray(length).also { input.readFully(it) }, Charsets.UTF_8)
+                    when {
+                        mime.startsWith("image/") -> "照片"
+                        mime.startsWith("video/") -> "视频"
+                        else -> "媒体文件"
+                    }
+                }
+            }
+        } catch (_: Exception) { "加密文件" }
+    }
+
     private fun showVault() {
         content.removeAllViews()
         val actions = Button(this).apply { text = "＋  导入照片或视频（加密副本）"; setOnClickListener {
@@ -1628,13 +1650,28 @@ class MainActivity : FragmentActivity() {
         } }
         content.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
         val files = vaultDir().listFiles()?.filter { it.isFile && it.extension == "ivault" }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        subtitle.text = "${files.size} 个已加密项目 · 仅保存在本机"
         files.forEach { file ->
+            val typeLabel = vaultMimeLabel(file)
+            val sizeLabel = android.text.format.Formatter.formatShortFileSize(this, file.length())
+            val dateLabel = SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.getDefault()).format(Date(file.lastModified()))
             val row = TextView(this).apply {
-                text = "🔒  ${file.name}     ·     已加密"
-                textSize = 14f; setTextColor(ink); setPadding(dp(16), dp(18), dp(16), dp(18))
+                text = "🔒  $typeLabel\n$dateLabel  ·  $sizeLabel\n已加密保存"
+                textSize = 14f; setTextColor(ink); setPadding(dp(16), dp(14), dp(16), dp(14))
                 background = rounded(Color.WHITE, dp(14).toFloat())
                 setOnClickListener { viewVaultFile(file) }
-                setOnLongClickListener { AlertDialog.Builder(this@MainActivity).setMessage("删除这个加密文件？").setNegativeButton("取消", null).setPositiveButton("删除") { _, _ -> file.delete(); showVault() }.show(); true }
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("管理加密项目")
+                        .setMessage("$typeLabel\n大小：$sizeLabel\n添加时间：$dateLabel\n\n删除后无法从隐藏相簿恢复。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("永久删除") { _, _ ->
+                            if (file.delete()) Toast.makeText(this@MainActivity, "已删除", Toast.LENGTH_SHORT).show()
+                            else Toast.makeText(this@MainActivity, "删除失败，请重试", Toast.LENGTH_SHORT).show()
+                            showVault()
+                        }.show()
+                    true
+                }
             }
             content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(4)) })
         }
