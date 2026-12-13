@@ -2103,30 +2103,33 @@ class MainActivity : FragmentActivity() {
             cipher.init(Cipher.DECRYPT_MODE, getVaultKey(createIfMissing = false), GCMParameterSpec(128, iv))
             var verifiedPlainSize = 0L
             val buffer = ByteArray(64 * 1024)
-            while (true) {
-                if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
-                    throw java.io.InterruptedIOException("隐藏相簿导入校验已取消")
-                }
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (count == 0) continue
-                val plain = cipher.update(buffer, 0, count)
-                if (plain != null) {
-                    try {
-                        verifiedPlainSize += plain.size
-                    } finally {
-                        plain.fill(0)
+            try {
+                while (true) {
+                    if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                        throw java.io.InterruptedIOException("隐藏相簿导入校验已取消")
+                    }
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    val plain = cipher.update(buffer, 0, count)
+                    if (plain != null) {
+                        try {
+                            verifiedPlainSize += plain.size
+                        } finally {
+                            plain.fill(0)
+                        }
                     }
                 }
-            }
-            val finalPlain = cipher.doFinal()
-            try {
-                verifiedPlainSize += finalPlain.size
+                val finalPlain = cipher.doFinal()
+                try {
+                    verifiedPlainSize += finalPlain.size
+                } finally {
+                    finalPlain.fill(0)
+                }
+                check(verifiedPlainSize == expectedPlainSize) { "加密内容完整性校验失败" }
             } finally {
-                finalPlain.fill(0)
                 buffer.fill(0)
             }
-            check(verifiedPlainSize == expectedPlainSize) { "加密内容完整性校验失败" }
         }
     }
 
@@ -2367,27 +2370,30 @@ class MainActivity : FragmentActivity() {
                 cipher.init(Cipher.DECRYPT_MODE, getVaultKey(createIfMissing = false), GCMParameterSpec(128, iv))
                 temp.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        if (Thread.currentThread().isInterrupted ||
-                            generation != vaultOpenGeneration || isFinishing || isDestroyed) {
-                            throw java.io.InterruptedIOException("隐藏相簿解密任务已取消")
-                        }
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        val plainChunk = cipher.update(buffer, 0, count)
-                        if (plainChunk != null) {
-                            try {
-                                if (plainChunk.isNotEmpty()) output.write(plainChunk)
-                            } finally {
-                                plainChunk.fill(0)
+                    try {
+                        while (true) {
+                            if (Thread.currentThread().isInterrupted ||
+                                generation != vaultOpenGeneration || isFinishing || isDestroyed) {
+                                throw java.io.InterruptedIOException("隐藏相簿解密任务已取消")
+                            }
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            val plainChunk = cipher.update(buffer, 0, count)
+                            if (plainChunk != null) {
+                                try {
+                                    if (plainChunk.isNotEmpty()) output.write(plainChunk)
+                                } finally {
+                                    plainChunk.fill(0)
+                                }
                             }
                         }
-                    }
-                    val finalChunk = cipher.doFinal()
-                    try {
-                        if (finalChunk.isNotEmpty()) output.write(finalChunk)
+                        val finalChunk = cipher.doFinal()
+                        try {
+                            if (finalChunk.isNotEmpty()) output.write(finalChunk)
+                        } finally {
+                            finalChunk.fill(0)
+                        }
                     } finally {
-                        finalChunk.fill(0)
                         buffer.fill(0)
                     }
                 }
