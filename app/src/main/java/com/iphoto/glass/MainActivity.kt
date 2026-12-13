@@ -304,8 +304,10 @@ class MainActivity : FragmentActivity() {
         page = target
         if (target == Page.HIDDEN) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            navGlassDialog?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            navGlassDialog?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
         navItems.forEach { (key, view) ->
             val active = key == target
