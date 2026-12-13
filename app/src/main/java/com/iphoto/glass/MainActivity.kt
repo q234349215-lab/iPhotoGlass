@@ -133,14 +133,8 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(7), dp(7), dp(7), dp(7))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.argb(242, 255, 255, 255), Color.argb(218, 238, 241, 248))
-            ).apply {
-                cornerRadius = dp(32).toFloat()
-                setStroke(dp(1), Color.argb(235, 255, 255, 255))
-            }
-            elevation = dp(20).toFloat()
+            background = glassSurface(dp(34).toFloat(), false)
+            elevation = dp(22).toFloat()
             clipToOutline = true
         }
         navItems.clear()
@@ -148,21 +142,57 @@ class MainActivity : FragmentActivity() {
             Triple("▦", "照片", Page.PHOTOS), Triple("▤", "相簿", Page.ALBUMS),
             Triple("♡", "为你推荐", Page.FAVORITES), Triple("⌕", "搜索", Page.SEARCH)
         ).forEach { (icon, label, target) ->
+            val active = target == page
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(0, dp(4), 0, dp(4))
-                background = if (target == page) rounded(Color.argb(225, 226, 237, 255), dp(23).toFloat()) else null
+                setPadding(0, dp(5), 0, dp(5))
+                background = if (active) glassSurface(dp(25).toFloat(), true) else rippleSurface(dp(25).toFloat())
+                isClickable = true
+                isFocusable = true
             }
-            b.addView(text(icon, 21f, if (target == page) blue else muted, target == page))
-            b.addView(text(label, 10f, if (target == page) blue else muted, target == page))
-            b.layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+            b.addView(text(icon, 22f, if (active) blue else muted, active))
+            b.addView(text(label, 10f, if (active) blue else muted, active))
+            b.layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            }
             b.setOnClickListener { navigate(target) }
             navItems[target] = b
             nav.addView(b)
         }
-        root.addView(nav, LinearLayout.LayoutParams(-1, dp(64)).apply { setMargins(dp(12), dp(4), dp(12), dp(12)) })
+        root.addView(nav, LinearLayout.LayoutParams(-1, dp(68)).apply { setMargins(dp(12), dp(4), dp(12), dp(12)) })
         setContentView(root)
+    }
+
+    private fun glassSurface(radius: Float, selected: Boolean): android.graphics.drawable.Drawable {
+        val top = if (selected) Color.argb(246, 248, 251, 255) else Color.argb(235, 255, 255, 255)
+        val bottom = if (selected) Color.argb(220, 211, 229, 255) else Color.argb(205, 226, 232, 244)
+        val base = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(top, bottom)
+        ).apply {
+            cornerRadius = radius
+            setStroke(dp(1), if (selected) Color.argb(225, 255, 255, 255) else Color.argb(175, 255, 255, 255))
+        }
+        val sheen = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.argb(if (selected) 95 else 72, 255, 255, 255), Color.argb(8, 255, 255, 255))
+        ).apply { cornerRadius = radius }
+        return android.graphics.drawable.LayerDrawable(arrayOf(base, sheen)).apply {
+            setLayerInset(1, dp(1), dp(1), dp(1), dp(1))
+        }
+    }
+
+    private fun rippleSurface(radius: Float): android.graphics.drawable.Drawable {
+        val mask = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadius = radius
+        }
+        return android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(Color.argb(34, 0, 90, 220)),
+            null,
+            mask
+        )
     }
 
     private fun rounded(color: Int, radius: Float) = android.graphics.drawable.GradientDrawable().apply {
@@ -183,7 +213,8 @@ class MainActivity : FragmentActivity() {
                 setTypeface(typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             }
             (view.getChildAt(1) as? TextView)?.setTextColor(if (active) blue else muted)
-            view.background = if (active) rounded(Color.argb(225, 226, 237, 255), dp(23).toFloat()) else null
+            view.background = if (active) glassSurface(dp(25).toFloat(), true) else rippleSurface(dp(25).toFloat())
+            view.animate().scaleX(if (active) 1f else 0.97f).scaleY(if (active) 1f else 0.97f).alpha(if (active) 1f else 0.88f).setDuration(180).start()
         }
         if (target == Page.HIDDEN) authenticateVault { renderPage() } else renderPage()
     }
