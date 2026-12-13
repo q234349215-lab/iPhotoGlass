@@ -71,6 +71,8 @@ class MainActivity : FragmentActivity() {
     private val pickRequest = 701
     private val mediaExecutor = Executors.newSingleThreadExecutor()
     private val navItems = linkedMapOf<Page, LinearLayout>()
+    private var activeVaultDialog: android.app.Dialog? = null
+    private var activeVaultPlaybackFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +87,18 @@ class MainActivity : FragmentActivity() {
             (it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")) &&
                 it.lastModified() < staleBefore
         }?.forEach { it.delete() }
+    }
+
+    override fun onStop() {
+        // A decrypted preview is only needed while its secure viewer is on screen.
+        activeVaultDialog?.dismiss()
+        activeVaultDialog = null
+        activeVaultPlaybackFile?.delete()
+        activeVaultPlaybackFile = null
+        cacheDir.listFiles()?.filter {
+            it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")
+        }?.forEach { it.delete() }
+        super.onStop()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -1638,6 +1652,8 @@ class MainActivity : FragmentActivity() {
                     setMargins(dp(16), dp(28), 0, 0)
                 })
                 val dialog = immersiveDialog(frame, secure = true)
+                activeVaultDialog = dialog
+                activeVaultPlaybackFile = playable
                 close.setOnClickListener { dialog.dismiss() }
                 val playbackFile = playable
                 dialog.setOnDismissListener {
@@ -1645,6 +1661,8 @@ class MainActivity : FragmentActivity() {
                     player.pause()
                     player.release()
                     playbackFile.delete()
+                    if (activeVaultDialog === dialog) activeVaultDialog = null
+                    if (activeVaultPlaybackFile == playbackFile) activeVaultPlaybackFile = null
                 }
                 player.setMediaItem(ExoMediaItem.fromUri(Uri.fromFile(playbackFile)))
                 player.addListener(object : Player.Listener {
@@ -1669,7 +1687,11 @@ class MainActivity : FragmentActivity() {
                         }, FrameLayout.LayoutParams(-1, -1))
                     }
                     val dialog = immersiveDialog(frame, secure = true)
-                    dialog.setOnDismissListener { if (!bitmap.isRecycled) bitmap.recycle() }
+                    activeVaultDialog = dialog
+                    dialog.setOnDismissListener {
+                        if (!bitmap.isRecycled) bitmap.recycle()
+                        if (activeVaultDialog === dialog) activeVaultDialog = null
+                    }
                     frame.setOnClickListener { dialog.dismiss() }
                 }
             }
