@@ -66,7 +66,7 @@ class MainActivity : FragmentActivity() {
     private val blue = Color.rgb(0, 122, 255)
     private val ink = Color.rgb(28, 28, 30)
     private val muted = Color.rgb(125, 125, 130)
-    private val columns = 3
+    private var columns = 3
     private val selectedItems = linkedSetOf<Uri>()
     private var selecting = false
     private val pickRequest = 701
@@ -809,19 +809,48 @@ class MainActivity : FragmentActivity() {
             content.addView(bar)
         }
         val gridRows = buildGridRows(items)
-        val recycler = RecyclerView(this).apply {
-            layoutManager = GridLayoutManager(this@MainActivity, columns).apply {
-                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int = if (gridRows[position] is GridRow.Header) columns else 1
-                }
+        val gridLayout = GridLayoutManager(this, columns).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int = if (gridRows[position] is GridRow.Header) columns else 1
             }
+        }
+        val recycler = RecyclerView(this).apply {
+            layoutManager = gridLayout
             setHasFixedSize(true)
             itemAnimator = null
             overScrollMode = View.OVER_SCROLL_NEVER
         }
-        recycler.adapter = GalleryAdapter(gridRows, { selectedItems.contains(it.uri) },
+        val adapter = GalleryAdapter(gridRows, { selectedItems.contains(it.uri) },
             { item -> if (selecting) { if (!selectedItems.add(item.uri)) selectedItems.remove(item.uri); renderPage() } else openViewer(item) },
             { item -> if (!selecting) selecting = true; selectedItems.add(item.uri); renderPage() })
+        recycler.adapter = adapter
+        val gridScaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            private var accumulatedScale = 1f
+            override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
+                accumulatedScale = 1f
+                return true
+            }
+            override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+                accumulatedScale *= detector.scaleFactor
+                return true
+            }
+            override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
+                val nextColumns = when {
+                    accumulatedScale > 1.35f -> (columns - 1).coerceAtLeast(2)
+                    accumulatedScale < 0.74f -> (columns + 1).coerceAtMost(6)
+                    else -> columns
+                }
+                if (nextColumns != columns) {
+                    columns = nextColumns
+                    gridLayout.spanCount = columns
+                    adapter.notifyDataSetChanged()
+                }
+            }
+        })
+        recycler.setOnTouchListener { _, event ->
+            gridScaleDetector.onTouchEvent(event)
+            false
+        }
         content.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f))
         if (items.isEmpty()) content.addView(text("这里还没有内容", 15f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
     }
@@ -879,6 +908,8 @@ class MainActivity : FragmentActivity() {
                 is GridRow.Photo -> {
                     val h = holder as PhotoHolder
                     val item = row.item
+                    val cellSize = (resources.displayMetrics.widthPixels - dp(4)) / columns
+                    h.frame.layoutParams = h.frame.layoutParams.apply { width = cellSize; height = cellSize }
                     Glide.with(h.photo).load(item.uri).centerCrop().thumbnail(0.12f).into(h.photo)
                     h.frame.findViewWithTag<View>("video_badge")?.let { h.frame.removeView(it) }
                     h.frame.findViewWithTag<View>("selected_badge")?.let { h.frame.removeView(it) }
