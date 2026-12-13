@@ -1909,7 +1909,7 @@ class MainActivity : FragmentActivity() {
             setPadding(0, 0, 0, dp(86))
         }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroller.addView(list, ScrollView.LayoutParams(-1, -2))
+        scroller.addView(list, FrameLayout.LayoutParams(-1, -2))
         content.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
         val actions = Button(this).apply { text = "＋  导入照片或视频（加密副本）"; setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).addCategory(Intent.CATEGORY_OPENABLE)
