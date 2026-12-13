@@ -45,6 +45,15 @@ jobs:
         env:
           IPHOTO_SIGNING_PASSWORD: ${{ secrets.IPHOTO_SIGNING_PASSWORD }}
         run: gradle assembleDebug --no-daemon
+      - name: Verify stable signing certificate
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          APKSIGNER="$(find "$SDK_DIR/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | tee /tmp/apk-signature.txt
+          ACTUAL="$(awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF)}' /tmp/apk-signature.txt | tr -d ':')"
+          EXPECTED="688675dfca9c523d58bad7728d36e6564e7584cf039dc7d36b87184728de7448"
+          test "$ACTUAL" = "$EXPECTED"
       - name: Upload APK
         if: steps.signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
