@@ -847,10 +847,12 @@ class MainActivity : FragmentActivity() {
                 }
             }
         })
-        recycler.setOnTouchListener { _, event ->
-            gridScaleDetector.onTouchEvent(event)
-            false
-        }
+        recycler.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
+                gridScaleDetector.onTouchEvent(event)
+                return false
+            }
+        })
         content.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f))
         if (items.isEmpty()) content.addView(text("这里还没有内容", 15f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(50), 0, 0) })
     }
