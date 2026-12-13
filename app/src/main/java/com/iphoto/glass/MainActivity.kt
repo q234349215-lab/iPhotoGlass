@@ -569,13 +569,15 @@ class MainActivity : FragmentActivity() {
             name.contains("screenshot") || name.contains("screen_shot") || name.contains("截屏") || name.contains("屏幕截图") ||
                 bucket.contains("screenshot") || bucket.contains("截屏") || bucket.contains("屏幕截图")
         }
-        val shortcuts = listOf(
+        val shortcuts = mutableListOf(
             Triple("♡", "个人收藏", Page.FAVORITES) to allItems.count { isFavorite(it.uri) },
             Triple("🔒", "已隐藏", Page.HIDDEN) to (vaultDir().listFiles()?.count { it.isFile && it.extension == "ivault" } ?: 0),
             Triple("▶", "视频", Page.VIDEOS) to allItems.count { it.isVideo },
-            Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount(),
-            Triple("⌫", "最近删除", Page.RECENTLY_DELETED) to recentlyDeletedItems.size
+            Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount()
         )
+        if (Build.VERSION.SDK_INT >= 30) {
+            shortcuts.add(Triple("⌫", "最近删除", Page.RECENTLY_DELETED) to recentlyDeletedItems.size)
+        }
         shortcuts.forEach { (entry, count) ->
             val (symbol, label, target) = entry
             val tile = LinearLayout(this).apply {
