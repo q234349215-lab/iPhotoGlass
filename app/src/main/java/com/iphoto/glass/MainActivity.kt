@@ -809,19 +809,37 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun importToVault(uri: Uri) {
+        var target: File? = null
         try {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
             val mime = contentResolver.getType(uri) ?: "application/octet-stream"
             val mimeBytes = mime.toByteArray(Charsets.UTF_8)
+            require(mimeBytes.size <= 255) { "文件类型信息过长" }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getVaultKey())
-            val encrypted = cipher.doFinal(bytes)
-            val name = "hidden_${System.currentTimeMillis()}.ivault"
-            val payload = "IPVG1".toByteArray(Charsets.US_ASCII) + byteArrayOf(mimeBytes.size.toByte()) + mimeBytes + cipher.iv + encrypted
-            File(vaultDir(), name).writeBytes(payload)
+            target = File(vaultDir(), "hidden_${System.currentTimeMillis()}.ivault")
+            target.outputStream().buffered().use { output ->
+                output.write("IPVG1".toByteArray(Charsets.US_ASCII))
+                output.write(mimeBytes.size)
+                output.write(mimeBytes)
+                output.write(cipher.iv)
+                contentResolver.openInputStream(uri)?.buffered()?.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        val encrypted = cipher.update(buffer, 0, count)
+                        if (encrypted != null && encrypted.isNotEmpty()) output.write(encrypted)
+                    }
+                    val finalBytes = cipher.doFinal()
+                    if (finalBytes.isNotEmpty()) output.write(finalBytes)
+                } ?: throw IllegalStateException("无法读取所选文件")
+            }
             Toast.makeText(this, "已加密导入。原照片仍保留在原位置，请确认后自行删除原件。", Toast.LENGTH_LONG).show()
             if (page == Page.HIDDEN) showVault()
-        } catch (e: Exception) { Toast.makeText(this, "导入失败：${e.message}", Toast.LENGTH_LONG).show() }
+        } catch (e: Exception) {
+            target?.delete()
+            Toast.makeText(this, "导入失败：${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showVault() {
@@ -845,36 +863,71 @@ class MainActivity : FragmentActivity() {
         if (files.isEmpty()) content.addView(text("隐藏相簿目前为空", 14f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(35), 0, 0) })
     }
 
-    private fun viewVaultFile(file: File) {
+    private fun decryptVaultToTemp(file: File, mimeOut: (String) -> Unit): File {
+        val temp = File(cacheDir, "vault_preview_${System.currentTimeMillis()}.bin")
         try {
-            val data = file.readBytes()
-            val modern = data.size > 18 && data.copyOfRange(0, 5).contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))
-            val mime: String
-            val iv: ByteArray
-            val encrypted: ByteArray
-            if (modern) {
-                val mimeLength = data[5].toInt() and 0xff
-                mime = String(data, 6, mimeLength, Charsets.UTF_8)
-                val ivStart = 6 + mimeLength
-                iv = data.copyOfRange(ivStart, ivStart + 12)
-                encrypted = data.copyOfRange(ivStart + 12, data.size)
-            } else {
-                mime = "image/*"
-                iv = data.copyOfRange(0, 12)
-                encrypted = data.copyOfRange(12, data.size)
+            java.io.DataInputStream(file.inputStream().buffered()).use { input ->
+                val prefix = ByteArray(5)
+                input.readFully(prefix)
+                val modern = prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))
+                val mime: String
+                val iv: ByteArray
+                if (modern) {
+                    val mimeLength = input.readUnsignedByte()
+                    require(mimeLength in 1..255) { "文件头无效" }
+                    val mimeBytes = ByteArray(mimeLength)
+                    input.readFully(mimeBytes)
+                    mime = String(mimeBytes, Charsets.UTF_8)
+                    iv = ByteArray(12)
+                    input.readFully(iv)
+                } else {
+                    mime = "image/*"
+                    iv = ByteArray(12)
+                    prefix.copyInto(iv, 0, 0, 5)
+                    input.readFully(iv, 5, 7)
+                }
+                mimeOut(mime)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, getVaultKey(), GCMParameterSpec(128, iv))
+                temp.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        val plainChunk = cipher.update(buffer, 0, count)
+                        if (plainChunk != null && plainChunk.isNotEmpty()) output.write(plainChunk)
+                    }
+                    val finalChunk = cipher.doFinal()
+                    if (finalChunk.isNotEmpty()) output.write(finalChunk)
+                }
             }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getVaultKey(), GCMParameterSpec(128, iv))
-            val plain = cipher.doFinal(encrypted)
+            return temp
+        } catch (e: Exception) {
+            temp.delete()
+            throw e
+        }
+    }
+
+    private fun viewVaultFile(file: File) {
+        var temp: File? = null
+        try {
+            var mime = "image/*"
+            val decrypted = decryptVaultToTemp(file) { mime = it }
+            temp = decrypted
             if (mime.startsWith("video/")) {
                 val ext = when (mime.substringAfter("/", "")) {
                     "quicktime" -> "mov"
                     "webm" -> "webm"
                     "3gpp" -> "3gp"
+                    "3gpp2" -> "3g2"
                     else -> "mp4"
                 }
-                val temp = File(cacheDir, "vault_play_${System.currentTimeMillis()}.$ext")
-                temp.writeBytes(plain)
+                val playable = File(cacheDir, "vault_play_${System.currentTimeMillis()}.$ext")
+                if (!decrypted.renameTo(playable)) {
+                    decrypted.copyTo(playable, overwrite = true)
+                    decrypted.delete()
+                }
+                temp = playable
                 val player = ExoPlayer.Builder(this).build()
                 val playerView = PlayerView(this).apply {
                     useController = true
@@ -899,12 +952,14 @@ class MainActivity : FragmentActivity() {
                 })
                 val dialog = immersiveDialog(frame)
                 close.setOnClickListener { dialog.dismiss() }
+                val playbackFile = playable
                 dialog.setOnDismissListener {
                     playerView.player = null
+                    player.pause()
                     player.release()
-                    temp.delete()
+                    playbackFile.delete()
                 }
-                player.setMediaItem(ExoMediaItem.fromUri(Uri.fromFile(temp)))
+                player.setMediaItem(ExoMediaItem.fromUri(Uri.fromFile(playbackFile)))
                 player.addListener(object : Player.Listener {
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         Toast.makeText(this@MainActivity, "隐藏视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
@@ -912,10 +967,10 @@ class MainActivity : FragmentActivity() {
                 })
                 player.prepare()
                 player.playWhenReady = true
-                plain.fill(0)
             } else {
-                val bitmap = BitmapFactory.decodeByteArray(plain, 0, plain.size)
-                plain.fill(0)
+                val bitmap = BitmapFactory.decodeFile(decrypted.absolutePath)
+                decrypted.delete()
+                temp = null
                 if (bitmap == null) Toast.makeText(this, "暂不支持预览该文件类型", Toast.LENGTH_SHORT).show()
                 else {
                     val frame = FrameLayout(this).apply {
@@ -931,6 +986,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
         } catch (_: Exception) {
+            temp?.delete()
             Toast.makeText(this, "解密失败，文件可能已损坏", Toast.LENGTH_SHORT).show()
         }
     }
