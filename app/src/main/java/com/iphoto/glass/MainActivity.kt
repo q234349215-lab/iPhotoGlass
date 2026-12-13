@@ -265,7 +265,13 @@ class MainActivity : FragmentActivity() {
             view.background = if (active) glassSurface(dp(25).toFloat(), true) else rippleSurface(dp(25).toFloat())
             view.animate().scaleX(if (active) 1f else 0.97f).scaleY(if (active) 1f else 0.97f).alpha(if (active) 1f else 0.88f).setDuration(180).start()
         }
-        if (target == Page.HIDDEN) authenticateVault { renderPage() } else renderPage()
+        val showPage = {
+            content.alpha = 0f
+            content.translationY = dp(8).toFloat()
+            renderPage()
+            content.animate().alpha(1f).translationY(0f).setDuration(220).start()
+        }
+        if (target == Page.HIDDEN) authenticateVault { showPage() } else showPage()
     }
 
     private fun hasMediaPermission(): Boolean {
