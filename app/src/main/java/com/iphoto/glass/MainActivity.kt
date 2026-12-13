@@ -49,11 +49,12 @@ import android.security.keystore.KeyProperties
 
 class MainActivity : FragmentActivity() {
     private data class MediaItem(val uri: Uri, val name: String, val date: Long, val isVideo: Boolean, val bucket: String)
-    private enum class Page { PHOTOS, ALBUMS, ALBUM_DETAIL, SEARCH, HIDDEN, FAVORITES, VIDEOS, SCREENSHOTS }
+    private enum class Page { PHOTOS, ALBUMS, ALBUM_DETAIL, SEARCH, HIDDEN, FAVORITES, VIDEOS, SCREENSHOTS, RECENTLY_DELETED }
     private var page = Page.PHOTOS
     private var selectedAlbumName = ""
     private var selectedAlbumItems: List<MediaItem> = emptyList()
     private var allItems = listOf<MediaItem>()
+    private var recentlyDeletedItems = listOf<MediaItem>()
     private var queryText = ""
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
@@ -306,12 +307,19 @@ class MainActivity : FragmentActivity() {
         subtitle.text = "正在整理照片…"
         mediaExecutor.execute {
             val items = mutableListOf<MediaItem>()
+            val trashed = mutableListOf<MediaItem>()
             readCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, items)
             if (Build.VERSION.SDK_INT >= 29) readCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, items)
+            if (Build.VERSION.SDK_INT >= 30) {
+                readTrashedCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, trashed)
+                readTrashedCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, trashed)
+            }
             val result = items.sortedByDescending { it.date }
+            val deletedResult = trashed.sortedByDescending { it.date }
             runOnUiThread {
                 if (generation != mediaRefreshGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 allItems = result
+                recentlyDeletedItems = deletedResult
                 renderPage()
             }
         }
@@ -343,11 +351,38 @@ class MainActivity : FragmentActivity() {
         } catch (_: Exception) { }
     }
 
+    private fun readTrashedCollection(collection: Uri, video: Boolean, output: MutableList<MediaItem>) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+        )
+        val queryArgs = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+        }
+        try {
+            contentResolver.query(collection, projection, queryArgs, null)?.use { c ->
+                val id = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val name = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val date = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                val bucket = c.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                while (c.moveToNext()) {
+                    val uri = Uri.withAppendedPath(collection, c.getLong(id).toString())
+                    output.add(MediaItem(uri, if (name >= 0) c.getString(name) ?: "" else "",
+                        if (date >= 0) c.getLong(date) else 0L, video,
+                        if (bucket >= 0) c.getString(bucket) ?: "其他" else "其他"))
+                }
+            }
+        } catch (_: Exception) { }
+    }
     private fun renderPage() {
         content.removeAllViews()
         title.text = when (page) {
             Page.PHOTOS -> "照片"; Page.ALBUMS -> "相簿"; Page.ALBUM_DETAIL -> "‹  $selectedAlbumName"; Page.SEARCH -> "搜索"
             Page.HIDDEN -> "已隐藏"; Page.FAVORITES -> "个人收藏"; Page.VIDEOS -> "视频"; Page.SCREENSHOTS -> "屏幕截图"
+            Page.RECENTLY_DELETED -> "最近删除"
         }
         subtitle.text = when (page) {
             Page.PHOTOS -> "${allItems.size} 个项目"; Page.ALBUMS -> "按相簿整理"
@@ -356,15 +391,17 @@ class MainActivity : FragmentActivity() {
             Page.FAVORITES -> "你标记的美好瞬间"
             Page.VIDEOS -> "${allItems.count { it.isVideo }} 个视频"
             Page.SCREENSHOTS -> "设备中的屏幕截图"
+            Page.RECENTLY_DELETED -> "${recentlyDeletedItems.size} 个项目 · 系统回收站"
         }
         search.visibility = if (page == Page.SEARCH) View.VISIBLE else View.GONE
-        selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH || page == Page.ALBUM_DETAIL) View.VISIBLE else View.GONE
+        selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH || page == Page.ALBUM_DETAIL || page == Page.RECENTLY_DELETED) View.VISIBLE else View.GONE
         title.setOnClickListener { if (page == Page.ALBUM_DETAIL) navigate(Page.ALBUMS) }
         selectButton.text = if (selecting) "完成" else "选择"
         when (page) {
             Page.ALBUMS -> showAlbums()
             Page.ALBUM_DETAIL -> showGrid(selectedAlbumItems)
             Page.HIDDEN -> showVault()
+            Page.RECENTLY_DELETED -> showGrid(recentlyDeletedItems)
             else -> {
                 val filtered = when (page) {
                     Page.FAVORITES -> allItems.filter { isFavorite(it.uri) }
@@ -536,7 +573,8 @@ class MainActivity : FragmentActivity() {
             Triple("♡", "个人收藏", Page.FAVORITES) to allItems.count { isFavorite(it.uri) },
             Triple("🔒", "已隐藏", Page.HIDDEN) to (vaultDir().listFiles()?.count { it.isFile && it.extension == "ivault" } ?: 0),
             Triple("▶", "视频", Page.VIDEOS) to allItems.count { it.isVideo },
-            Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount()
+            Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount(),
+            Triple("⌫", "最近删除", Page.RECENTLY_DELETED) to recentlyDeletedItems.size
         )
         shortcuts.forEach { (entry, count) ->
             val (symbol, label, target) = entry
@@ -726,13 +764,18 @@ class MainActivity : FragmentActivity() {
             bar.addView(text("已选 ${selectedItems.size} 项", 14f, ink, true), LinearLayout.LayoutParams(0, dp(44), 1f))
             fun action(label: String, click: () -> Unit) { bar.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(blue); gravity = Gravity.CENTER; setPadding(dp(5), dp(8), dp(5), dp(8)); setOnClickListener { click() } }) }
             action("全选") { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() }
-            action("收藏") { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection() }
-            action("加入相簿") { addSelectionToAlbum() }
-            if (page == Page.ALBUM_DETAIL && readCustomAlbums().containsKey(selectedAlbumName)) {
-                action("移出相簿") { removeSelectionFromCustomAlbum() }
+            if (page == Page.RECENTLY_DELETED) {
+                action("恢复") { restoreSelected() }
+                action("永久删除") { permanentlyDeleteSelected() }
+            } else {
+                action("收藏") { items.filter { selectedItems.contains(it.uri) }.forEach { toggleFavorite(it, false) }; exitSelection() }
+                action("加入相簿") { addSelectionToAlbum() }
+                if (page == Page.ALBUM_DETAIL && readCustomAlbums().containsKey(selectedAlbumName)) {
+                    action("移出相簿") { removeSelectionFromCustomAlbum() }
+                }
+                action("分享") { shareSelected(items) }
+                action("删除") { trashSelected() }
             }
-            action("分享") { shareSelected(items) }
-            action("删除") { trashSelected() }
             action("完成") { exitSelection() }
             content.addView(bar)
         }
@@ -914,6 +957,7 @@ class MainActivity : FragmentActivity() {
 
         val visibleItems = when (page) {
             Page.ALBUM_DETAIL -> selectedAlbumItems
+            Page.RECENTLY_DELETED -> recentlyDeletedItems
             Page.FAVORITES -> allItems.filter { isFavorite(it.uri) }
             Page.SEARCH -> allItems.filter { it.name.contains(queryText, true) || it.bucket.contains(queryText, true) }
             Page.VIDEOS -> allItems.filter { it.isVideo }
@@ -1111,6 +1155,14 @@ class MainActivity : FragmentActivity() {
         overlay.setTag(dialog)
     }
     private fun itemActions(item: MediaItem) {
+        if (page == Page.RECENTLY_DELETED) {
+            AlertDialog.Builder(this).setTitle("最近删除")
+                .setItems(arrayOf("恢复", "永久删除")) { _, which ->
+                    if (which == 0) requestTrashState(listOf(item.uri), false, 703)
+                    else requestPermanentDelete(listOf(item.uri), 704)
+                }.show()
+            return
+        }
         AlertDialog.Builder(this).setItems(if (item.isVideo) arrayOf("视频信息", "分享", "加入隐藏相簿", "收藏/取消收藏") else arrayOf("照片信息", "编辑照片", "分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
             when {
                 which == 0 -> showItemInfo(item)
@@ -1469,15 +1521,46 @@ class MainActivity : FragmentActivity() {
     private fun trashSelected() {
         val uris = selectedItems.toList()
         if (uris.isEmpty()) return
+        requestTrashState(uris, true, 702)
+    }
+
+    private fun restoreSelected() {
+        val uris = selectedItems.toList()
+        if (uris.isEmpty()) return
+        requestTrashState(uris, false, 703)
+    }
+
+    private fun requestTrashState(uris: List<Uri>, trashed: Boolean, requestCode: Int) {
+        if (uris.isEmpty()) return
         if (Build.VERSION.SDK_INT >= 30) {
             try {
-                val request = MediaStore.createTrashRequest(contentResolver, uris, true)
-                startIntentSenderForResult(request.intentSender, 702, null, 0, 0, 0)
+                val request = MediaStore.createTrashRequest(contentResolver, uris, trashed)
+                startIntentSenderForResult(request.intentSender, requestCode, null, 0, 0, 0)
             } catch (e: Exception) {
-                Toast.makeText(this, "无法请求系统删除确认：${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "无法请求${if (trashed) "删除" else "恢复"}确认：${e.message}", Toast.LENGTH_LONG).show()
             }
         } else {
-            Toast.makeText(this, "当前 Android 版本暂不支持系统最近删除确认", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "当前 Android 版本暂不支持系统最近删除", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun permanentlyDeleteSelected() {
+        val uris = selectedItems.toList()
+        if (uris.isEmpty()) return
+        requestPermanentDelete(uris, 704)
+    }
+
+    private fun requestPermanentDelete(uris: List<Uri>, requestCode: Int) {
+        if (uris.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val request = MediaStore.createDeleteRequest(contentResolver, uris)
+                startIntentSenderForResult(request.intentSender, requestCode, null, 0, 0, 0)
+            } catch (e: Exception) {
+                Toast.makeText(this, "无法请求永久删除确认：${e.message}", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, "当前 Android 版本暂不支持系统最近删除", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1976,7 +2059,7 @@ class MainActivity : FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == pickRequest && resultCode == RESULT_OK) data?.data?.let { importToVault(it) }
-        if (requestCode == 702) {
+        if (requestCode == 702 || requestCode == 703 || requestCode == 704) {
             exitSelection()
             refreshMedia()
         }
