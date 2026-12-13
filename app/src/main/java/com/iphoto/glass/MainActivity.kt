@@ -1888,6 +1888,8 @@ class MainActivity : FragmentActivity() {
                             prefs.edit()
                                 .remove("vault_pin_failures")
                                 .remove("vault_pin_lock_until")
+                                .remove("vault_pin_lock_elapsed_until")
+                                .remove("vault_pin_lock_boot")
                                 .putInt("vault_pin_lock_level", 0)
                                 .apply()
                             dialog.dismiss()
