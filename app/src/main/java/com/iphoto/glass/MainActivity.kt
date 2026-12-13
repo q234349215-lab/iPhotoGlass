@@ -324,7 +324,7 @@ class MainActivity : FragmentActivity() {
                 albums[name] = initialUris.toMutableList()
                 writeCustomAlbums(albums)
                 Toast.makeText(this, "已创建相簿", Toast.LENGTH_SHORT).show()
-                renderPage()
+                if (initialUris.isNotEmpty()) exitSelection() else renderPage()
             }.show()
     }
 
