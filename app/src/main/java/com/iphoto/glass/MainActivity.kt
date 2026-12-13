@@ -672,7 +672,7 @@ class MainActivity : FragmentActivity() {
             player.setMediaItem(ExoMediaItem.fromUri(item.uri))
             player.addListener(object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    Toast.makeText(this@MainActivity, "视频播放失败：\${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
                 }
             })
             player.prepare()
@@ -754,7 +754,7 @@ class MainActivity : FragmentActivity() {
             val current = images[index]
             Glide.with(this).load(current.uri).fitCenter().into(photo)
             filename.text = current.name
-            counter.text = "\${index + 1} / \${images.size}"
+            counter.text = "${index + 1} / ${images.size}"
             resetTransform()
             strip.adapter?.notifyDataSetChanged()
             strip.scrollToPosition(index)
