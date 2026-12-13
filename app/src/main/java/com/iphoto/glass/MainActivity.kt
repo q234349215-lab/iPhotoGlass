@@ -779,7 +779,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun immersiveDialog(contentView: View): android.app.Dialog {
+    private fun immersiveDialog(contentView: View, secure: Boolean = false): android.app.Dialog {
         val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dialog.setContentView(contentView)
         dialog.setOnShowListener {
@@ -788,6 +788,7 @@ class MainActivity : FragmentActivity() {
                 setBackgroundDrawableResource(android.R.color.black)
                 statusBarColor = Color.BLACK
                 navigationBarColor = Color.BLACK
+                if (secure) addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                 decorView.systemUiVisibility = (
                     View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
@@ -1636,7 +1637,7 @@ class MainActivity : FragmentActivity() {
                 frame.addView(close, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.START).apply {
                     setMargins(dp(16), dp(28), 0, 0)
                 })
-                val dialog = immersiveDialog(frame)
+                val dialog = immersiveDialog(frame, secure = true)
                 close.setOnClickListener { dialog.dismiss() }
                 val playbackFile = playable
                 dialog.setOnDismissListener {
@@ -1667,7 +1668,8 @@ class MainActivity : FragmentActivity() {
                             adjustViewBounds = true
                         }, FrameLayout.LayoutParams(-1, -1))
                     }
-                    val dialog = immersiveDialog(frame)
+                    val dialog = immersiveDialog(frame, secure = true)
+                    dialog.setOnDismissListener { if (!bitmap.isRecycled) bitmap.recycle() }
                     frame.setOnClickListener { dialog.dismiss() }
                 }
             }
