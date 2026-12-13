@@ -1830,7 +1830,10 @@ class MainActivity : FragmentActivity() {
     private fun shareSelected(items: List<MediaItem>) {
         val uris = items.filter { selectedItems.contains(it.uri) }.map { it.uri }
         if (uris.isEmpty()) return
-        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+        val mimeTypes = uris.mapNotNull { contentResolver.getType(it) }
+        val topLevelTypes = mimeTypes.mapNotNull { it.substringBefore('/').takeIf(String::isNotBlank) }.distinct()
+        val shareType = if (topLevelTypes.size == 1) "${topLevelTypes.first()}/*" else "*/*"
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType(shareType)
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = ClipData.newUri(contentResolver, "已选照片", uris.first()).also { clip ->
