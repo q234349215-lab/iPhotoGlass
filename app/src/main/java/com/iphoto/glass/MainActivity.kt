@@ -58,6 +58,7 @@ class MainActivity : FragmentActivity() {
     private var queryText = ""
     private lateinit var root: FrameLayout
     private var navGlassDialog: android.app.Dialog? = null
+    private var activeViewerDialog: android.app.Dialog? = null
     private lateinit var content: LinearLayout
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -147,6 +148,8 @@ class MainActivity : FragmentActivity() {
         activeVaultProgress = null
         activeVaultImportProgress?.dismiss()
         activeVaultImportProgress = null
+        activeViewerDialog?.dismiss()
+        activeViewerDialog = null
         activeVaultDialog?.dismiss()
         activeVaultDialog = null
         activeVaultPlaybackFile?.delete()
@@ -1069,8 +1072,13 @@ class MainActivity : FragmentActivity() {
                 setMargins(dp(16), dp(28), 0, 0)
             })
             val dialog = immersiveDialog(frame)
+            activeViewerDialog = dialog
             close.setOnClickListener { dialog.dismiss() }
-            dialog.setOnDismissListener { playerView.player = null; player.release() }
+            dialog.setOnDismissListener {
+                if (activeViewerDialog === dialog) activeViewerDialog = null
+                playerView.player = null
+                player.release()
+            }
             player.setMediaItem(ExoMediaItem.fromUri(item.uri))
             player.addListener(object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -1285,8 +1293,10 @@ class MainActivity : FragmentActivity() {
         }
 
         val dialog = immersiveDialog(overlay)
+        activeViewerDialog = dialog
         overlay.setTag(dialog)
         dialog.setOnDismissListener {
+            if (activeViewerDialog === dialog) activeViewerDialog = null
             Glide.with(photo).clear(photo)
             strip.adapter = null
         }
@@ -2217,6 +2227,7 @@ class MainActivity : FragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == pickRequest && resultCode == RESULT_OK) data?.data?.let { importToVault(it) }
         if (requestCode == 702 || requestCode == 703 || requestCode == 704) {
+            if (resultCode == RESULT_OK) activeViewerDialog?.dismiss()
             exitSelection()
             refreshMedia()
         }
