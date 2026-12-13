@@ -984,20 +984,12 @@ class MainActivity : FragmentActivity() {
         return android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
-    private fun centerCropBitmap(bitmap: android.graphics.Bitmap, ratio: Float): android.graphics.Bitmap {
-        val sourceRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
-        val cropWidth: Int
-        val cropHeight: Int
-        if (sourceRatio > ratio) {
-            cropHeight = bitmap.height
-            cropWidth = (cropHeight * ratio).toInt().coerceIn(1, bitmap.width)
-        } else {
-            cropWidth = bitmap.width
-            cropHeight = (cropWidth / ratio).toInt().coerceIn(1, bitmap.height)
-        }
-        val left = (bitmap.width - cropWidth) / 2
-        val top = (bitmap.height - cropHeight) / 2
-        return android.graphics.Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
+    private fun cropBitmap(bitmap: android.graphics.Bitmap, rect: android.graphics.RectF): android.graphics.Bitmap {
+        val left = (rect.left * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+        val top = (rect.top * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+        val right = (rect.right * bitmap.width).toInt().coerceIn(left + 1, bitmap.width)
+        val bottom = (rect.bottom * bitmap.height).toInt().coerceIn(top + 1, bitmap.height)
+        return android.graphics.Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
     }
 
     private fun editPhoto(item: MediaItem) {
@@ -1019,9 +1011,13 @@ class MainActivity : FragmentActivity() {
         var filterIndex = 0
         val cropRatios = listOf<Pair<String, Float?>>("原始" to null, "正方形" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f))
         var cropIndex = 0
-        var cropPreview: android.graphics.Bitmap? = null
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
         val preview = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(image, FrameLayout.LayoutParams(-1, -1)) }
+        val cropOverlay = CropOverlay(this, bitmap.width, bitmap.height).apply {
+            setCropRatio(null)
+            contentDescription = "裁剪框，可在照片内拖动调整取景位置"
+        }
+        preview.addView(cropOverlay, FrameLayout.LayoutParams(-1, -1))
         val editor = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(8))
@@ -1033,9 +1029,8 @@ class MainActivity : FragmentActivity() {
             cropIndex = (cropIndex + 1) % cropRatios.size
             val (label, ratio) = cropRatios[cropIndex]
             cropButton.text = "裁剪比例：$label"
-            cropPreview?.let { if (!it.isRecycled) it.recycle() }
-            cropPreview = if (ratio == null) null else try { centerCropBitmap(bitmap, ratio) } catch (_: Exception) { null }
-            image.setImageBitmap(cropPreview ?: bitmap)
+            cropOverlay.setCropRatio(ratio)
+            image.setImageBitmap(bitmap)
             image.scaleType = ImageView.ScaleType.FIT_CENTER
         }
         val filterButton = Button(this).apply { text = "滤镜：原色" }
@@ -1110,7 +1105,7 @@ class MainActivity : FragmentActivity() {
                 val saveBrightness = brightness
                 val saveContrast = contrast
                 val saveFilter = filterIndex
-                val saveCropRatio = cropRatios[cropIndex].second
+                val saveCropRect = cropOverlay.normalizedCropRect()
                 mediaExecutor.execute {
                     var source: android.graphics.Bitmap? = null
                     var adjusted: android.graphics.Bitmap? = null
@@ -1133,7 +1128,7 @@ class MainActivity : FragmentActivity() {
                                 adjusted = destination
                             }
                         } else source!!
-                        val cropBase = if (saveCropRatio == null) base else centerCropBitmap(base, saveCropRatio).also { cropped = it }
+                        val cropBase = if (saveCropRect == null) base else cropBitmap(base, saveCropRect).also { cropped = it }
                         output = if (saveRotation == 0f) cropBase else {
                             val matrix = android.graphics.Matrix().apply { postRotate(saveRotation) }
                             android.graphics.Bitmap.createBitmap(cropBase, 0, 0, cropBase.width, cropBase.height, matrix, true)
@@ -1173,7 +1168,6 @@ class MainActivity : FragmentActivity() {
             }
         }
         dialog.setOnDismissListener {
-            cropPreview?.let { if (!it.isRecycled) it.recycle() }
             if (!bitmap.isRecycled) bitmap.recycle()
         }
         dialog.show()
@@ -1570,5 +1564,141 @@ class MainActivity : FragmentActivity() {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { changed(s?.toString() ?: "") }
         override fun afterTextChanged(s: android.text.Editable?) {}
+    }
+}
+
+
+private class CropOverlay(
+    context: android.content.Context,
+    private val sourceWidth: Int,
+    private val sourceHeight: Int
+) : View(context) {
+    private val frame = android.graphics.RectF()
+    private val imageFrame = android.graphics.RectF()
+    private val borderPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2.5f * resources.displayMetrics.density
+    }
+    private val shadePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(145, 0, 0, 0)
+        style = android.graphics.Paint.Style.FILL
+    }
+    private val gridPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(190, 255, 255, 255)
+        strokeWidth = 1f * resources.displayMetrics.density
+    }
+    private var ratio: Float? = null
+    private var dragging = false
+    private var lastX = 0f
+    private var lastY = 0f
+    private var normalized = android.graphics.RectF(0f, 0f, 1f, 1f)
+
+    fun setCropRatio(value: Float?) {
+        ratio = value
+        if (value == null) {
+            normalized.set(0f, 0f, 1f, 1f)
+            visibility = GONE
+        } else {
+            visibility = VISIBLE
+            val sourceRatio = sourceWidth.toFloat() / sourceHeight.toFloat()
+            val w: Float
+            val h: Float
+            if (sourceRatio > value) {
+                h = 1f
+                w = (value / sourceRatio).coerceIn(0.05f, 1f)
+            } else {
+                w = 1f
+                h = (sourceRatio / value).coerceIn(0.05f, 1f)
+            }
+            normalized.set((1f - w) / 2f, (1f - h) / 2f, (1f + w) / 2f, (1f + h) / 2f)
+        }
+        invalidate()
+    }
+
+    fun normalizedCropRect(): android.graphics.RectF? =
+        if (ratio == null) null else android.graphics.RectF(normalized)
+
+    private fun updateFrames() {
+        if (width <= 0 || height <= 0) return
+        val scale = minOf(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
+        val imageW = sourceWidth * scale
+        val imageH = sourceHeight * scale
+        val left = (width - imageW) / 2f
+        val top = (height - imageH) / 2f
+        imageFrame.set(left, top, left + imageW, top + imageH)
+        frame.set(
+            left + normalized.left * imageW,
+            top + normalized.top * imageH,
+            left + normalized.right * imageW,
+            top + normalized.bottom * imageH
+        )
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (ratio == null) return
+        updateFrames()
+        canvas.drawRect(imageFrame.left, imageFrame.top, imageFrame.right, frame.top, shadePaint)
+        canvas.drawRect(imageFrame.left, frame.bottom, imageFrame.right, imageFrame.bottom, shadePaint)
+        canvas.drawRect(imageFrame.left, frame.top, frame.left, frame.bottom, shadePaint)
+        canvas.drawRect(frame.right, frame.top, imageFrame.right, frame.bottom, shadePaint)
+        canvas.drawRect(frame, borderPaint)
+        val x1 = frame.left + frame.width() / 3f
+        val x2 = frame.left + frame.width() * 2f / 3f
+        val y1 = frame.top + frame.height() / 3f
+        val y2 = frame.top + frame.height() * 2f / 3f
+        canvas.drawLine(x1, frame.top, x1, frame.bottom, gridPaint)
+        canvas.drawLine(x2, frame.top, x2, frame.bottom, gridPaint)
+        canvas.drawLine(frame.left, y1, frame.right, y1, gridPaint)
+        canvas.drawLine(frame.left, y2, frame.right, y2, gridPaint)
+        val handle = 5f * resources.displayMetrics.density
+        val corners = arrayOf(
+            frame.left to frame.top, frame.right to frame.top,
+            frame.left to frame.bottom, frame.right to frame.bottom
+        )
+        corners.forEach { (x, y) -> canvas.drawCircle(x, y, handle, borderPaint.apply { style = android.graphics.Paint.Style.FILL }) }
+        borderPaint.style = android.graphics.Paint.Style.STROKE
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (ratio == null) return false
+        updateFrames()
+        when (event.action) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                if (!frame.contains(event.x, event.y)) return false
+                dragging = true
+                lastX = event.x
+                lastY = event.y
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!dragging) return false
+                val dx = (event.x - lastX) / imageFrame.width()
+                val dy = (event.y - lastY) / imageFrame.height()
+                val w = normalized.width()
+                val h = normalized.height()
+                val left = (normalized.left + dx).coerceIn(0f, 1f - w)
+                val top = (normalized.top + dy).coerceIn(0f, 1f - h)
+                normalized.set(left, top, left + w, top + h)
+                lastX = event.x
+                lastY = event.y
+                invalidate()
+                return true
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                performClick()
+                return true
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 }
