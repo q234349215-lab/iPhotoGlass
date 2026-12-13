@@ -40,7 +40,7 @@ gradle assembleDebug
 
 APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
 
-也可以在 GitHub 仓库 **Actions → Build iPhotoGlass APK** 下载构建产物。
+配置 `IPHOTO_SIGNING_PASSWORD` 后，也可以在 GitHub 仓库 **Actions → Build iPhotoGlass APK** 下载稳定签名的 APK；未配置时仅执行测试和临时 debug 构建，不会上传 APK 产物。
 
 ## 安全提示
 - 隐藏空间先保存加密副本；导入完成后可选择将系统图库原件移入系统最近删除，也可保留原件。
