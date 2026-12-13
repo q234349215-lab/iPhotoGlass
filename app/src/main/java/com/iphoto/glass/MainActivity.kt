@@ -1933,8 +1933,14 @@ class MainActivity : FragmentActivity() {
         val dialog = AlertDialog.Builder(this).setTitle(titleOverride ?: if (first) "设置隐藏相簿密码" else "输入密码")
             .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
             .setView(inputPanel).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
+        var dialogWorkGeneration = 0L
         activePinDialog = dialog
         dialog.setOnDismissListener {
+            // Cancel an in-flight PBKDF2 operation if the user closes this dialog.
+            // This prevents a cancelled first-time setup from persisting a PIN later.
+            if (dialogWorkGeneration != 0L && pinWorkGeneration == dialogWorkGeneration) {
+                pinWorkGeneration++
+            }
             if (activePinDialog === dialog) activePinDialog = null
         }
         dialog.setOnShowListener {
@@ -1969,6 +1975,7 @@ class MainActivity : FragmentActivity() {
                 confirm.text = "正在验证…"
                 input.error = null
                 val workGeneration = ++pinWorkGeneration
+                dialogWorkGeneration = workGeneration
                 pinExecutor.execute {
                     var valid = false
                     var failure: String? = null
