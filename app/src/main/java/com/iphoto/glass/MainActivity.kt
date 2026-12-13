@@ -2087,7 +2087,7 @@ class MainActivity : FragmentActivity() {
         return generator.generateKey()
     }
 
-    private fun verifyVaultImport(file: File, expectedMime: String, expectedPlainSize: Long) {
+    private fun verifyVaultImport(file: File, expectedMime: String, expectedPlainSize: Long, importGeneration: Long) {
         java.io.DataInputStream(file.inputStream().buffered()).use { input ->
             val prefix = ByteArray(5)
             input.readFully(prefix)
@@ -2105,7 +2105,7 @@ class MainActivity : FragmentActivity() {
             val buffer = ByteArray(64 * 1024)
             try {
                 while (true) {
-                    if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                    if (Thread.currentThread().isInterrupted || importGeneration != vaultImportGeneration || isFinishing || isDestroyed) {
                         throw java.io.InterruptedIOException("隐藏相簿导入校验已取消")
                     }
                     val count = input.read(buffer)
@@ -2209,7 +2209,7 @@ class MainActivity : FragmentActivity() {
                 val expectedEncryptedSize = 5L + 1L + mimeBytes.size + 12L + totalRead + 16L
                 check(pending.length() == expectedEncryptedSize) { "加密文件校验失败，写入可能不完整" }
                 // Authenticate the GCM tag and verify the complete payload before publishing it.
-                verifyVaultImport(pending, mime, totalRead)
+                verifyVaultImport(pending, mime, totalRead, importGeneration)
                 if (Thread.currentThread().isInterrupted || importGeneration != vaultImportGeneration || isFinishing || isDestroyed) {
                     throw java.io.InterruptedIOException("隐藏相簿导入已取消")
                 }
