@@ -1264,12 +1264,22 @@ class MainActivity : FragmentActivity() {
                 return true
             }
         })
+        val tapDetector = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(event: MotionEvent): Boolean {
+                val targetScale = if (photo.scaleX > 1.05f) 1f else 2.5f
+                photo.animate().scaleX(targetScale).scaleY(targetScale).setDuration(190).withEndAction {
+                    if (targetScale <= 1f) resetTransform() else clampPhotoPan()
+                }.start()
+                return true
+            }
+        })
         var downX = 0f
         var downY = 0f
         var lastX = 0f
         var lastY = 0f
         var moved = false
         photo.setOnTouchListener { _, event ->
+            tapDetector.onTouchEvent(event)
             scaleDetector.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
