@@ -1472,9 +1472,10 @@ class MainActivity : FragmentActivity() {
     }
     private fun hexToBytes(value: String): ByteArray = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
-    private fun getVaultKey(): SecretKey {
+    private fun getVaultKey(createIfMissing: Boolean = true): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey("iphoto_vault_key", null) as? SecretKey)?.let { return it }
+        check(createIfMissing) { "本机隐藏相簿加密密钥不可用。为避免误生成新密钥，已停止解密。" }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(KeyGenParameterSpec.Builder("iphoto_vault_key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build())
@@ -1534,7 +1535,7 @@ class MainActivity : FragmentActivity() {
             startActivityForResult(intent, pickRequest)
         } }
         content.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
-        val files = vaultDir().listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()
+        val files = vaultDir().listFiles()?.filter { it.isFile && it.extension == "ivault" }?.sortedByDescending { it.lastModified() } ?: emptyList()
         files.forEach { file ->
             val row = TextView(this).apply {
                 text = "🔒  ${file.name}     ·     已加密"
@@ -1549,7 +1550,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun decryptVaultToTemp(file: File, mimeOut: (String) -> Unit): File {
-        val temp = File(cacheDir, "vault_preview_${System.currentTimeMillis()}.bin")
+        val temp = File(cacheDir, "vault_preview_${java.util.UUID.randomUUID()}.bin")
         try {
             java.io.DataInputStream(file.inputStream().buffered()).use { input ->
                 val prefix = ByteArray(5)
@@ -1573,7 +1574,7 @@ class MainActivity : FragmentActivity() {
                 }
                 mimeOut(mime)
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, getVaultKey(), GCMParameterSpec(128, iv))
+                cipher.init(Cipher.DECRYPT_MODE, getVaultKey(createIfMissing = false), GCMParameterSpec(128, iv))
                 temp.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
