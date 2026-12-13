@@ -2263,7 +2263,9 @@ class MainActivity : FragmentActivity() {
             java.io.DataInputStream(file.inputStream().buffered()).use { input ->
                 val prefix = ByteArray(5)
                 input.readFully(prefix)
-                if (!prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII))) {
+                val modern = prefix.contentEquals("IPVG1".toByteArray(Charsets.US_ASCII)) ||
+                    prefix.contentEquals("IPVG2".toByteArray(Charsets.US_ASCII))
+                if (!modern) {
                     "照片或媒体"
                 } else {
                     val length = input.readUnsignedByte()
