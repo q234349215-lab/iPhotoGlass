@@ -12,6 +12,12 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
+import android.view.GestureDetector
+import android.view.MotionEvent
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -232,7 +238,15 @@ class MainActivity : FragmentActivity() {
         val scroll = ScrollView(this)
         val grid = GridLayout(this).apply { columnCount = columns; setPadding(dp(2), dp(2), dp(2), dp(8)) }
         val width = (resources.displayMetrics.widthPixels - dp(4)) / columns
+        var currentDay = ""
         items.forEach { item ->
+            val day = SimpleDateFormat("yyyy年M月d日", Locale.CHINA).format(Date(item.date * 1000L))
+            if (day != currentDay) {
+                currentDay = day
+                val heading = text(day, 14f, ink, true).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0) }
+                val headingParams = GridLayout.LayoutParams().apply { this.width = width * columns; height = dp(36); columnSpec = GridLayout.spec(0, columns) }
+                grid.addView(heading, headingParams)
+            }
             val cell = FrameLayout(this).apply {
                 layoutParams = ViewGroup.LayoutParams(width, width)
                 addView(preview(item.uri, width, width))
@@ -270,10 +284,23 @@ class MainActivity : FragmentActivity() {
             try { startActivity(intent) } catch (_: Exception) { Toast.makeText(this, "没有可用的视频播放器", Toast.LENGTH_SHORT).show() }
             return
         }
-        val image = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(item.uri); setBackgroundColor(Color.BLACK) }
+        val imageItems = allItems.filter { !it.isVideo }
+        var currentIndex = imageItems.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
+        var currentItem = imageItems.getOrElse(currentIndex) { item }
+        val image = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setImageURI(currentItem.uri); setBackgroundColor(Color.BLACK) }
+        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                if (e1 == null || abs(e1.x - e2.x) < dp(60)) return false
+                currentIndex = (currentIndex + if (e1.x > e2.x) 1 else -1).coerceIn(0, imageItems.lastIndex)
+                currentItem = imageItems[currentIndex]
+                image.setImageURI(currentItem.uri)
+                return true
+            }
+        })
+        image.setOnTouchListener { _, event -> detector.onTouchEvent(event) }
         val dialog = AlertDialog.Builder(this).setView(image).setNegativeButton("关闭", null)
-            .setNeutralButton(if (isFavorite(item.uri)) "取消收藏" else "收藏") { _, _ -> toggleFavorite(item) }
-            .setPositiveButton("更多") { _, _ -> itemActions(item) }.create()
+            .setNeutralButton(if (isFavorite(currentItem.uri)) "取消收藏" else "收藏") { _, _ -> toggleFavorite(currentItem) }
+            .setPositiveButton("更多") { _, _ -> itemActions(currentItem) }.create()
         dialog.show()
         dialog.window?.setLayout(-1, -1)
     }
