@@ -14,7 +14,7 @@
 - 彩色花瓣风格自适应启动图标
 - 本地收藏标记
 - 长按进入多选，可全选、收藏、分享
-- Android 11 及以上通过系统确认请求将所选媒体移入系统回收站
+- Android 11 及以上支持单项或批量移入系统最近删除
 - 最近删除：查看系统回收站中的照片与视频，支持批量恢复和永久删除（由系统确认）
 - 隐藏空间：独立 PIN（PBKDF2-HMAC-SHA256 验证）、BiometricPrompt 生物识别入口
 - 隐藏空间文件使用 Android Keystore 管理的 AES-GCM 密钥加密；支持加密图片与视频副本，并在应用内安全预览/播放
@@ -22,10 +22,13 @@
 
 ## 尚未完成
 - 更多页面的 iOS 26 Liquid Glass 细节、动效和不同设备上的视觉适配
-- iOS 26 Liquid Glass 的完整视觉还原、动态模糊和转场动画
 - 隐藏空间导入校验与更完善的异常恢复
 - 视频播放器手势、媒体信息和交互细节的进一步打磨
 - 更完整的设备兼容性、隐私与安全测试
+
+## APK 签名与更新
+
+首次安装正式测试版前，请按 [`signing/README.md`](signing/README.md) 配置 GitHub Actions secret `IPHOTO_SIGNING_PASSWORD`，确保后续 APK 使用同一签名证书。未配置时会回退到临时 debug 签名，不保证可覆盖安装。不要为了处理签名错误而卸载含有隐藏相簿数据的旧版。
 
 ## 构建
 需要 JDK 17、Android SDK API 35、Gradle 8.9：
