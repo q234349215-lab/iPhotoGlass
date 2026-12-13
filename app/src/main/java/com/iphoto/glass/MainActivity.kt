@@ -1081,7 +1081,7 @@ class MainActivity : FragmentActivity() {
         }
         filterButton.setOnClickListener {
             filterIndex = (filterIndex + 1) % filterNames.size
-            text = "滤镜：${filterNames[filterIndex]}"
+            filterButton.text = "滤镜：${filterNames[filterIndex]}"
             updatePreview()
         }
         brightnessBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
