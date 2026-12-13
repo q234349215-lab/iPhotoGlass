@@ -352,16 +352,27 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun readCollection(collection: Uri, video: Boolean, output: MutableList<MediaItem>) {
-        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+        val projection = mutableListOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
+        )
+        if (Build.VERSION.SDK_INT >= 29) projection.add(MediaStore.MediaColumns.DATE_TAKEN)
         try {
-            contentResolver.query(collection, projection, null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
+            contentResolver.query(collection, projection.toTypedArray(), null, null, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
                 val id = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val name = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val date = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                val taken = c.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN)
                 val bucket = c.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
                 while (c.moveToNext()) {
                     val uri = Uri.withAppendedPath(collection, c.getLong(id).toString())
-                    output.add(MediaItem(uri, if (name >= 0) c.getString(name) ?: "" else "", if (date >= 0) c.getLong(date) else 0L, video, if (bucket >= 0) c.getString(bucket) ?: "其他" else "其他"))
+                    val addedSeconds = if (date >= 0) c.getLong(date) else 0L
+                    val takenMillis = if (taken >= 0 && !c.isNull(taken)) c.getLong(taken) else 0L
+                    // DATE_TAKEN is milliseconds; MediaItem dates are stored in seconds.
+                    val displayDate = if (takenMillis > 0L) takenMillis / 1000L else addedSeconds
+                    output.add(MediaItem(uri, if (name >= 0) c.getString(name) ?: "" else "", displayDate, video, if (bucket >= 0) c.getString(bucket) ?: "其他" else "其他"))
                 }
             }
         } catch (_: Exception) { }
