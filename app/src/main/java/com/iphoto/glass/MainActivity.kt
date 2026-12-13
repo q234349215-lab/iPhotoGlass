@@ -166,6 +166,11 @@ class MainActivity : FragmentActivity() {
 
     private fun navigate(target: Page) {
         page = target
+        if (target == Page.HIDDEN) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         navItems.forEach { (key, view) ->
             val active = key == target
             (view.getChildAt(0) as? TextView)?.apply {
@@ -638,14 +643,26 @@ class MainActivity : FragmentActivity() {
         val executor = Executors.newSingleThreadExecutor()
         val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { runOnUiThread { onSuccess() } }
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) { runOnUiThread { if (errorCode != BiometricPrompt.ERROR_USER_CANCELED) pinDialog(false) { onSuccess() } } }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                runOnUiThread {
+                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                        pinDialog(false) { onSuccess() }
+                    } else if (errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
+                        Toast.makeText(this@MainActivity, "生物识别不可用，请使用密码解锁", Toast.LENGTH_SHORT).show()
+                        pinDialog(false) { onSuccess() }
+                    }
+                }
+            }
         })
         val info = BiometricPrompt.PromptInfo.Builder().setTitle("解锁隐藏相簿").setSubtitle("使用指纹或设备生物识别验证").setNegativeButtonText("使用密码").build()
         try { prompt.authenticate(info) } catch (_: Exception) { pinDialog(false) { onSuccess() } }
     }
 
     private fun pinDialog(first: Boolean, success: () -> Unit) {
-        val input = EditText(this).apply { inputType = 129; hint = if (first) "设置至少 6 位数字密码" else "输入隐藏相簿密码" }
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = if (first) "设置至少 6 位数字密码" else "输入隐藏相簿密码"
+        }
         AlertDialog.Builder(this).setTitle(if (first) "设置隐藏相簿密码" else "输入密码")
             .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
             .setView(input).setNegativeButton("取消", null).setPositiveButton("确定") { _, _ ->
