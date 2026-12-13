@@ -80,6 +80,7 @@ class MainActivity : FragmentActivity() {
     private var vaultListGeneration = 0L
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
+    private var returnedFromBackground = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +90,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (returnedFromBackground) {
+            returnedFromBackground = false
+            if (hasMediaPermission()) {
+                refreshMedia()
+            } else {
+                allItems = emptyList()
+                if (page != Page.HIDDEN) renderPage()
+            }
+        }
         val staleBefore = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
         cacheDir.listFiles()?.filter {
             (it.name.startsWith("vault_preview_") || it.name.startsWith("vault_play_")) &&
@@ -101,6 +111,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        returnedFromBackground = true
         // Never leave decrypted vault content visible after the app is backgrounded.
         if (page == Page.HIDDEN) {
             vaultNeedsReauth = true
