@@ -2158,11 +2158,10 @@ class MainActivity : FragmentActivity() {
             var pending: File? = null
             var failure: String? = null
             try {
-                val mime = contentResolver.getType(uri)
+                val sourceMime = contentResolver.getType(uri)
                     ?: throw IllegalArgumentException("无法识别文件类型")
-                require(VaultStoragePolicy.isSupportedMediaMime(mime)) {
-                    "仅支持导入有效的照片和视频文件类型"
-                }
+                val mime = VaultStoragePolicy.normalizeSupportedMediaMime(sourceMime)
+                    ?: throw IllegalArgumentException("仅支持导入有效的照片和视频文件类型")
                 val mimeBytes = mime.toByteArray(Charsets.UTF_8)
                 require(mimeBytes.isNotEmpty() && mimeBytes.size <= 255) { "文件类型信息无效" }
                 val id = java.util.UUID.randomUUID().toString()
@@ -2263,10 +2262,12 @@ class MainActivity : FragmentActivity() {
                 } else {
                     val length = input.readUnsignedByte()
                     require(length in 1..255)
-                    val mime = String(ByteArray(length).also { input.readFully(it) }, Charsets.UTF_8)
+                    val storedMime = String(ByteArray(length).also { input.readFully(it) }, Charsets.UTF_8)
+                    val mime = VaultStoragePolicy.normalizeSupportedMediaMime(storedMime)
+                        ?: throw IllegalArgumentException("加密文件类型信息无效")
                     when {
-                        VaultStoragePolicy.isSupportedMediaMime(mime) && mime.startsWith("image/") -> "照片"
-                        VaultStoragePolicy.isSupportedMediaMime(mime) && mime.startsWith("video/") -> "视频"
+                        mime.startsWith("image/") -> "照片"
+                        mime.startsWith("video/") -> "视频"
                         else -> "加密文件"
                     }
                 }
@@ -2388,8 +2389,9 @@ class MainActivity : FragmentActivity() {
                     require(mimeLength in 1..255) { "文件头无效" }
                     val mimeBytes = ByteArray(mimeLength)
                     input.readFully(mimeBytes)
-                    mime = String(mimeBytes, Charsets.UTF_8)
-                    require(VaultStoragePolicy.isSupportedMediaMime(mime)) { "加密文件类型信息无效" }
+                    val storedMime = String(mimeBytes, Charsets.UTF_8)
+                    mime = VaultStoragePolicy.normalizeSupportedMediaMime(storedMime)
+                        ?: throw IllegalArgumentException("加密文件类型信息无效")
                     iv = ByteArray(12)
                     input.readFully(iv)
                 } else {
