@@ -79,7 +79,7 @@ class MainActivity : FragmentActivity() {
         search = EditText(this).apply {
             hint = "搜索照片、视频或地点"
             textSize = 15f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(14), 0, dp(14), 0)
             background = rounded(Color.rgb(232,232,237), dp(14).toFloat())
             visibility = View.GONE
