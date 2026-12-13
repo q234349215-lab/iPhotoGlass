@@ -1587,7 +1587,11 @@ class MainActivity : FragmentActivity() {
             .setMessage("正在安全写入隐藏相簿，请稍候…")
             .setCancelable(false)
             .create()
+        progress.setOnShowListener {
+            progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         progress.show()
+        progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         mediaExecutor.execute {
             var target: File? = null
             var pending: File? = null
