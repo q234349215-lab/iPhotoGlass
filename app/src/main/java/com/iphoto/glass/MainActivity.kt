@@ -1040,11 +1040,6 @@ class MainActivity : FragmentActivity() {
         }
         val filterButton = Button(this).apply { text = "滤镜：原色" }
         editor.addView(filterButton, LinearLayout.LayoutParams(-1, dp(44)))
-        filterButton.setOnClickListener {
-            filterIndex = (filterIndex + 1) % filterNames.size
-            text = "滤镜：${filterNames[filterIndex]}"
-            updatePreview()
-        }
         val brightnessLabel = text("亮度：0", 13f, ink, true)
         val brightnessBar = SeekBar(this).apply { max = 200; progress = 100 }
         val contrastLabel = text("对比度：100%", 13f, ink, true)
@@ -1083,6 +1078,11 @@ class MainActivity : FragmentActivity() {
             brightnessLabel.text = "亮度：${brightness}"
             contrastLabel.text = "对比度：${contrast}%"
             image.colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, filterIndex))
+        }
+        filterButton.setOnClickListener {
+            filterIndex = (filterIndex + 1) % filterNames.size
+            text = "滤镜：${filterNames[filterIndex]}"
+            updatePreview()
         }
         brightnessBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { brightness = progress - 100; updatePreview() }
