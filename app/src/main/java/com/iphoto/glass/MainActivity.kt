@@ -867,16 +867,20 @@ class MainActivity : FragmentActivity() {
         var dateTaken = 0L
         var relativePath = ""
         try {
-            val columns = arrayOf(
+            val columns = mutableListOf(
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.WIDTH,
-                MediaStore.MediaColumns.HEIGHT,
-                MediaStore.MediaColumns.DATE_TAKEN,
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                MediaStore.Video.VideoColumns.DURATION
+                MediaStore.MediaColumns.SIZE
             )
+            if (Build.VERSION.SDK_INT >= 29) {
+                columns.addAll(listOf(
+                    MediaStore.MediaColumns.WIDTH,
+                    MediaStore.MediaColumns.HEIGHT,
+                    MediaStore.MediaColumns.DATE_TAKEN,
+                    MediaStore.MediaColumns.RELATIVE_PATH
+                ))
+            }
+            if (item.isVideo) columns.add(MediaStore.Video.VideoColumns.DURATION)
             contentResolver.query(item.uri, columns, null, null, null)?.use { cursor ->
                 fun value(column: String): Int = cursor.getColumnIndex(column)
                 if (cursor.moveToFirst()) {
