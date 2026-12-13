@@ -1948,7 +1948,8 @@ class MainActivity : FragmentActivity() {
                 val source = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("无法读取所选文件")
                 source.buffered().use { input ->
-                    pending.outputStream().buffered().use { output ->
+                    java.io.FileOutputStream(pending!!).use { rawOutput ->
+                    val output = rawOutput.buffered()
                         output.write("IPVG1".toByteArray(Charsets.US_ASCII))
                         output.write(mimeBytes.size)
                         output.write(mimeBytes)
@@ -1965,6 +1966,8 @@ class MainActivity : FragmentActivity() {
                         require(totalRead > 0L) { "所选文件为空" }
                         val finalBytes = cipher.doFinal()
                         if (finalBytes.isNotEmpty()) output.write(finalBytes)
+                        output.flush()
+                        rawOutput.fd.sync()
                     }
                 }
                 val expectedEncryptedSize = 5L + 1L + mimeBytes.size + 12L + totalRead + 16L
