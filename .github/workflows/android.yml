@@ -34,6 +34,9 @@ jobs:
           if [ -n "$IPHOTO_SIGNING_PASSWORD" ]; then
             base64 --decode signing/iphoto-signing.p12.base64 > signing/iphoto-signing.p12
             chmod 600 signing/iphoto-signing.p12
+            echo "::notice::Stable APK signing is enabled."
+          else
+            echo "::warning::IPHOTO_SIGNING_PASSWORD is not configured; this APK uses temporary debug signing."
           fi
       - name: Build debug APK
         env:
