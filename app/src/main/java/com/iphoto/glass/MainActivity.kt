@@ -2516,7 +2516,13 @@ class MainActivity : FragmentActivity() {
                     return@runOnUiThread
                 }
                 if (failure != null) {
-                    Toast.makeText(this, "解密失败，文件可能已损坏", Toast.LENGTH_SHORT).show()
+                    val failureMessage = failure?.message.orEmpty()
+                    val message = when {
+                        failureMessage.contains("加密密钥不可用") ||
+                            failureMessage.contains("禁止生成新密钥") -> failureMessage
+                        else -> "解密失败，文件可能已损坏或加密密钥不可用"
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 if (mime.startsWith("video/")) {
