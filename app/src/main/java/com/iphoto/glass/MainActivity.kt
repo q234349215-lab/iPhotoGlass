@@ -984,6 +984,22 @@ class MainActivity : FragmentActivity() {
         return android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
+    private fun centerCropBitmap(bitmap: android.graphics.Bitmap, ratio: Float): android.graphics.Bitmap {
+        val sourceRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
+        val cropWidth: Int
+        val cropHeight: Int
+        if (sourceRatio > ratio) {
+            cropHeight = bitmap.height
+            cropWidth = (cropHeight * ratio).toInt().coerceIn(1, bitmap.width)
+        } else {
+            cropWidth = bitmap.width
+            cropHeight = (cropWidth / ratio).toInt().coerceIn(1, bitmap.height)
+        }
+        val left = (bitmap.width - cropWidth) / 2
+        val top = (bitmap.height - cropHeight) / 2
+        return android.graphics.Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
+    }
+
     private fun editPhoto(item: MediaItem) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } } catch (_: Exception) { }
@@ -999,6 +1015,9 @@ class MainActivity : FragmentActivity() {
         var rotation = 0f
         var brightness = 0
         var contrast = 100
+        val cropRatios = listOf<Pair<String, Float?>>("原始" to null, "正方形" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f))
+        var cropIndex = 0
+        var cropPreview: android.graphics.Bitmap? = null
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
         val preview = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(image, FrameLayout.LayoutParams(-1, -1)) }
         val editor = LinearLayout(this).apply {
@@ -1006,6 +1025,17 @@ class MainActivity : FragmentActivity() {
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
         editor.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+        val cropButton = Button(this).apply { text = "裁剪比例：原始" }
+        editor.addView(cropButton, LinearLayout.LayoutParams(-1, dp(44)))
+        cropButton.setOnClickListener {
+            cropIndex = (cropIndex + 1) % cropRatios.size
+            val (label, ratio) = cropRatios[cropIndex]
+            cropButton.text = "裁剪比例：$label"
+            cropPreview?.let { if (!it.isRecycled) it.recycle() }
+            cropPreview = if (ratio == null) null else try { centerCropBitmap(bitmap, ratio) } catch (_: Exception) { null }
+            image.setImageBitmap(cropPreview ?: bitmap)
+            image.scaleType = ImageView.ScaleType.FIT_CENTER
+        }
         val brightnessLabel = text("亮度：0", 13f, ink, true)
         val brightnessBar = SeekBar(this).apply { max = 200; progress = 100 }
         val contrastLabel = text("对比度：100%", 13f, ink, true)
@@ -1054,9 +1084,11 @@ class MainActivity : FragmentActivity() {
                 val saveRotation = rotation
                 val saveBrightness = brightness
                 val saveContrast = contrast
+                val saveCropRatio = cropRatios[cropIndex].second
                 mediaExecutor.execute {
                     var source: android.graphics.Bitmap? = null
                     var adjusted: android.graphics.Bitmap? = null
+                    var cropped: android.graphics.Bitmap? = null
                     var output: android.graphics.Bitmap? = null
                     var target: Uri? = null
                     var failure: String? = null
@@ -1075,9 +1107,10 @@ class MainActivity : FragmentActivity() {
                                 adjusted = destination
                             }
                         } else source!!
-                        output = if (saveRotation == 0f) base else {
+                        val cropBase = if (saveCropRatio == null) base else centerCropBitmap(base, saveCropRatio).also { cropped = it }
+                        output = if (saveRotation == 0f) cropBase else {
                             val matrix = android.graphics.Matrix().apply { postRotate(saveRotation) }
-                            android.graphics.Bitmap.createBitmap(base, 0, 0, base.width, base.height, matrix, true)
+                            android.graphics.Bitmap.createBitmap(cropBase, 0, 0, cropBase.width, cropBase.height, matrix, true)
                         }
                         val values = android.content.ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, "Edited_" + System.currentTimeMillis() + ".jpg")
@@ -1093,7 +1126,8 @@ class MainActivity : FragmentActivity() {
                     } catch (e: Exception) {
                         failure = e.message ?: "未知错误"
                     } finally {
-                        if (output != null && output !== source && output !== adjusted && !output!!.isRecycled) output!!.recycle()
+                        if (output != null && output !== source && output !== adjusted && output !== cropped && !output!!.isRecycled) output!!.recycle()
+                        if (cropped != null && cropped !== source && cropped !== adjusted && !cropped!!.isRecycled) cropped!!.recycle()
                         if (adjusted != null && adjusted !== source && !adjusted!!.isRecycled) adjusted!!.recycle()
                         if (source != null && !source!!.isRecycled) source!!.recycle()
                         if (failure != null && target != null) try { contentResolver.delete(target!!, null, null) } catch (_: Exception) { }
@@ -1112,7 +1146,10 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-        dialog.setOnDismissListener { if (!bitmap.isRecycled) bitmap.recycle() }
+        dialog.setOnDismissListener {
+            cropPreview?.let { if (!it.isRecycled) it.recycle() }
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
         dialog.show()
         dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.88f).toInt())
     }
