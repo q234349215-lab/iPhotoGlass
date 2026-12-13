@@ -2500,7 +2500,18 @@ class MainActivity : FragmentActivity() {
                     }
                     temp = playable
                 } else {
-                    bitmap = BitmapFactory.decodeFile(decrypted.absolutePath)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(decrypted.absolutePath, bounds)
+                    val display = resources.displayMetrics
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = VaultStoragePolicy.calculateInSampleSize(
+                            bounds.outWidth,
+                            bounds.outHeight,
+                            display.widthPixels.coerceAtLeast(1),
+                            display.heightPixels.coerceAtLeast(1)
+                        )
+                    }
+                    bitmap = BitmapFactory.decodeFile(decrypted.absolutePath, decodeOptions)
                     decrypted.delete()
                     temp = null
                     if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
