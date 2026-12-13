@@ -1118,7 +1118,7 @@ class MainActivity : FragmentActivity() {
                             ?: throw IllegalStateException("无法读取原始照片")
                         source = try { applyExifOrientation(decodedOriginal, exifOrientation) } catch (e: Exception) { decodedOriginal }
                         if (source !== decodedOriginal && !decodedOriginal.isRecycled) decodedOriginal.recycle()
-                        val base = if (saveBrightness != 0 || saveContrast != 100) {
+                        val base = if (saveBrightness != 0 || saveContrast != 100 || saveFilter != 0) {
                             android.graphics.Bitmap.createBitmap(source!!.width, source!!.height, android.graphics.Bitmap.Config.ARGB_8888).also { destination ->
                                 val canvas = android.graphics.Canvas(destination)
                                 val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
