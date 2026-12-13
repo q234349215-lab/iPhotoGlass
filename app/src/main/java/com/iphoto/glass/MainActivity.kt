@@ -65,6 +65,11 @@ class MainActivity : FragmentActivity() {
         if (hasMediaPermission()) refreshMedia() else requestMediaPermission()
     }
 
+    override fun onResume() {
+        super.onResume()
+        cacheDir.listFiles()?.filter { it.name.startsWith("vault_preview_") }?.forEach { it.delete() }
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun text(value: String, size: Float, color: Int = ink, bold: Boolean = false): TextView =
         TextView(this).apply {
