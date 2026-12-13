@@ -2,6 +2,10 @@ package com.iphoto.glass
 
 import java.io.File
 import java.nio.file.Files
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,6 +79,37 @@ class VaultStoragePolicyTest {
             VaultStoragePolicy.authenticatedVaultHeader(magic, originalMime)
                 .contentEquals(VaultStoragePolicy.authenticatedVaultHeader(magic, changedMime))
         )
+    }
+
+    @Test
+    fun aesGcmRejectsVaultHeaderMimeTampering() {
+        val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+        val iv = ByteArray(12) { (it + 1).toByte() }
+        val originalMime = "image/jpeg".toByteArray(Charsets.UTF_8)
+        val originalAad = VaultStoragePolicy.authenticatedVaultHeader(
+            "IPVG2".toByteArray(Charsets.US_ASCII), originalMime
+        )
+        val plaintext = "vault-payload".toByteArray(Charsets.UTF_8)
+
+        val encryptor = Cipher.getInstance("AES/GCM/NoPadding")
+        encryptor.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        encryptor.updateAAD(originalAad)
+        val ciphertext = encryptor.doFinal(plaintext)
+
+        val decryptor = Cipher.getInstance("AES/GCM/NoPadding")
+        decryptor.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        decryptor.updateAAD(originalAad)
+        assertTrue(decryptor.doFinal(ciphertext).contentEquals(plaintext))
+
+        val tamperedAad = VaultStoragePolicy.authenticatedVaultHeader(
+            "IPVG2".toByteArray(Charsets.US_ASCII), "IMAGE/JPEG".toByteArray(Charsets.UTF_8)
+        )
+        val tamperedDecryptor = Cipher.getInstance("AES/GCM/NoPadding")
+        tamperedDecryptor.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        tamperedDecryptor.updateAAD(tamperedAad)
+        org.junit.Assert.assertThrows(AEADBadTagException::class.java) {
+            tamperedDecryptor.doFinal(ciphertext)
+        }
     }
 
     @Test
