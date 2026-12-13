@@ -52,9 +52,10 @@ jobs:
           ACTUAL="$(awk '/Signer #1 certificate SHA-256 digest:/ {print tolower($NF)}' /tmp/apk-signature.txt | tr -d ':')"
           EXPECTED="688675dfca9c523d58bad7728d36e6564e7584cf039dc7d36b87184728de7448"
           test "$ACTUAL" = "$EXPECTED"
-      - name: Upload APK
-        if: steps.signing.outputs.enabled == 'true'
+      - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: iPhotoGlass-debug-apk
+          name: iPhotoGlass-test-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
