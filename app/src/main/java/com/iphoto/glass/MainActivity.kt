@@ -475,9 +475,30 @@ class MainActivity : FragmentActivity() {
         return dialog
     }
 
+    private fun immersiveDialog(contentView: View): android.app.Dialog {
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dialog.setContentView(contentView)
+        dialog.setOnShowListener {
+            dialog.window?.apply {
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                setBackgroundDrawableResource(android.R.color.black)
+                statusBarColor = Color.BLACK
+                navigationBarColor = Color.BLACK
+                decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                )
+            }
+        }
+        dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        return dialog
+    }
+
     private fun openViewer(item: MediaItem) {
         if (item.isVideo) {
-            val exoPlayer = ExoPlayer.Builder(this).build()
+            val player = ExoPlayer.Builder(this).build()
             val playerView = PlayerView(this).apply {
                 useController = true
                 controllerAutoShow = true
@@ -485,108 +506,100 @@ class MainActivity : FragmentActivity() {
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 setKeepContentOnPlayerReset(true)
                 setShutterBackgroundColor(Color.BLACK)
-                setBackgroundColor(Color.BLACK)
                 resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                player = exoPlayer
-                layoutParams = ViewGroup.LayoutParams(-1, -1)
+                this.player = player
             }
-            val viewer = FrameLayout(this).apply {
+            val frame = FrameLayout(this).apply {
                 setBackgroundColor(Color.BLACK)
                 addView(playerView, FrameLayout.LayoutParams(-1, -1))
                 addView(text("×", 34f, Color.WHITE).apply {
                     gravity = Gravity.CENTER
-                    background = rounded(Color.argb(110, 35, 35, 40), dp(24).toFloat())
-                    setOnClickListener { }
-                }, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply {
-                    setMargins(dp(16), dp(26), 0, 0)
+                    background = rounded(Color.argb(120, 40, 40, 44), dp(24).toFloat())
+                }, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START).apply {
+                    setMargins(dp(16), dp(28), 0, 0)
                 })
             }
-            val dialog = immersiveDialog(viewer)
-            (viewer.getChildAt(1) as? TextView)?.setOnClickListener { dialog.dismiss() }
-            dialog.setOnDismissListener {
-                playerView.player = null
-                exoPlayer.release()
-            }
-            exoPlayer.setMediaItem(ExoMediaItem.fromUri(item.uri))
-            exoPlayer.addListener(object : Player.Listener {
+            val dialog = immersiveDialog(frame)
+            frame.getChildAt(1).setOnClickListener { dialog.dismiss() }
+            dialog.setOnDismissListener { playerView.player = null; player.release() }
+            player.setMediaItem(ExoMediaItem.fromUri(item.uri))
+            player.addListener(object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    Toast.makeText(this@MainActivity, "视频解码失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
                 }
             })
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = true
+            player.prepare()
+            player.playWhenReady = true
             return
         }
 
-        val imageItems = allItems.filter { !it.isVideo }
-        var currentIndex = imageItems.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
-        var currentItem = imageItems.getOrElse(currentIndex) { item }
-        val image = ImageView(this).apply {
+        val images = allItems.filter { !it.isVideo }
+        var index = images.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
+        var current = images.getOrElse(index) { item }
+        val photo = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             setBackgroundColor(Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
-        val headerText = text("", 13f, Color.WHITE, true)
-        val countText = text("", 12f, Color.WHITE)
-        val viewer = FrameLayout(this).apply {
+        val overlay = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(image, FrameLayout.LayoutParams(-1, -1))
-            addView(headerText, FrameLayout.LayoutParams(-1, dp(34), Gravity.TOP).apply {
-                setMargins(dp(76), dp(30), dp(64), 0)
-            })
-            addView(countText, FrameLayout.LayoutParams(-2, dp(30), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(28)
-            })
-            addView(text("×", 34f, Color.WHITE).apply {
-                gravity = Gravity.CENTER
-                background = rounded(Color.argb(110, 35, 35, 40), dp(24).toFloat())
-                setOnClickListener { }
-            }, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.START).apply {
-                setMargins(dp(16), dp(24), 0, 0)
-            })
-            addView(text("•••", 20f, Color.WHITE, true).apply {
-                gravity = Gravity.CENTER
-                background = rounded(Color.argb(110, 35, 35, 40), dp(24).toFloat())
-                setOnClickListener { itemActions(currentItem) }
-            }, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, dp(24), dp(16), 0)
-            })
+            addView(photo, FrameLayout.LayoutParams(-1, -1))
         }
-        fun displayCurrent() {
-            currentItem = imageItems.getOrElse(currentIndex) { item }
-            Glide.with(this).load(currentItem.uri).into(image)
-            headerText.text = currentItem.name
-            countText.text = "${currentIndex + 1} / ${imageItems.size}"
-            image.scaleX = 1f
-            image.scaleY = 1f
+        val filename = text("", 13f, Color.WHITE, true)
+        overlay.addView(filename, FrameLayout.LayoutParams(-1, dp(42), Gravity.TOP).apply {
+            setMargins(dp(76), dp(30), dp(72), 0)
+        })
+        val close = text("×", 34f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.argb(120, 40, 40, 44), dp(24).toFloat())
         }
-        displayCurrent()
-
-        val scaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        overlay.addView(close, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START).apply {
+            setMargins(dp(16), dp(24), 0, 0)
+        })
+        val more = text("•••", 20f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.argb(120, 40, 40, 44), dp(24).toFloat())
+        }
+        overlay.addView(more, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).apply {
+            setMargins(0, dp(24), dp(16), 0)
+        })
+        val count = text("", 12f, Color.WHITE)
+        overlay.addView(count, FrameLayout.LayoutParams(-2, dp(30), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(24) })
+        fun displayImage() {
+            current = images.getOrElse(index) { item }
+            Glide.with(this).load(current.uri).fitCenter().into(photo)
+            filename.text = current.name
+            count.text = "${index + 1} / ${images.size}"
+            photo.scaleX = 1f; photo.scaleY = 1f; photo.translationX = 0f; photo.translationY = 0f
+        }
+        displayImage()
+        close.setOnClickListener { (overlay.getTag() as? android.app.Dialog)?.dismiss() }
+        more.setOnClickListener { itemActions(current) }
+        val scale = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                val scale = (image.scaleX * detector.scaleFactor).coerceIn(1f, 5f)
-                image.scaleX = scale
-                image.scaleY = scale
+                val factor = (photo.scaleX * detector.scaleFactor).coerceIn(1f, 5f)
+                photo.scaleX = factor; photo.scaleY = factor
                 return true
             }
         })
-        val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (e1 == null || image.scaleX > 1.05f || abs(e1.x - e2.x) < dp(65) || abs(velocityX) < 250) return false
-                currentIndex = (currentIndex + if (e1.x > e2.x) 1 else -1).coerceIn(0, imageItems.lastIndex)
-                displayCurrent()
-                return true
+        var downX = 0f
+        var downY = 0f
+        photo.setOnTouchListener { _, event ->
+            scale.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y }
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.x - downX
+                    if (photo.scaleX <= 1.05f && abs(dx) > dp(70)) {
+                        index = (index + if (dx < 0) 1 else -1).coerceIn(0, (images.size - 1).coerceAtLeast(0))
+                        displayImage()
+                    }
+                }
             }
-        })
-        image.setOnTouchListener { _, event ->
-            scaleDetector.onTouchEvent(event)
-            gestureDetector.onTouchEvent(event)
             true
         }
-        val dialog = immersiveDialog(viewer)
-        (viewer.getChildAt(3) as? TextView)?.setOnClickListener { dialog.dismiss() }
+        val dialog = immersiveDialog(overlay)
+        overlay.setTag(dialog)
     }
-
     private fun itemActions(item: MediaItem) {
         AlertDialog.Builder(this).setItems(arrayOf("分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
             when (which) {
