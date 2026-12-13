@@ -1163,10 +1163,10 @@ class MainActivity : FragmentActivity() {
         val bottomPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(10), dp(10), dp(14))
+            setPadding(dp(10), dp(8), dp(10), dp(10))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(Color.argb(205, 0, 0, 0), Color.argb(0, 0, 0, 0))
+                intArrayOf(Color.argb(215, 0, 0, 0), Color.TRANSPARENT)
             )
         }
         val counter = text("", 12f, Color.WHITE).apply { gravity = Gravity.CENTER }
@@ -1178,8 +1178,47 @@ class MainActivity : FragmentActivity() {
             setPadding(dp(4), dp(2), dp(4), dp(2))
             clipToPadding = false
         }
-        bottomPanel.addView(strip, LinearLayout.LayoutParams(-1, dp(66)))
-        overlay.addView(bottomPanel, FrameLayout.LayoutParams(-1, dp(112), Gravity.BOTTOM))
+        bottomPanel.addView(strip, LinearLayout.LayoutParams(-1, dp(62)))
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun viewerAction(symbol: String, label: String, action: () -> Unit) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(2), 0, dp(2))
+                background = rippleSurface(dp(14).toFloat())
+                isClickable = true
+                isFocusable = true
+                contentDescription = label
+                addView(text(symbol, 18f, Color.WHITE, true))
+                addView(text(label, 9f, Color.WHITE))
+                setOnClickListener { action() }
+            }
+            actionRow.addView(cell, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }
+        if (page == Page.RECENTLY_DELETED) {
+            viewerAction("↶", "恢复") { requestTrashState(listOf(images[index].uri), false, 703) }
+            viewerAction("⌫", "永久删除") { requestPermanentDelete(listOf(images[index].uri), 704) }
+            viewerAction("ⓘ", "信息") { showItemInfo(images[index]) }
+        } else {
+            viewerAction("↑", "分享") {
+                val current = images[index]
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = contentResolver.getType(current.uri) ?: "image/*"
+                    putExtra(Intent.EXTRA_STREAM, current.uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(share, "分享照片"))
+            }
+            viewerAction("♡", "收藏") { toggleFavorite(images[index]) }
+            viewerAction("ⓘ", "信息") { showItemInfo(images[index]) }
+            viewerAction("✎", "编辑") { editPhoto(images[index]) }
+            viewerAction("⌫", "删除") { requestTrashState(listOf(images[index].uri), true, 702) }
+        }
+        bottomPanel.addView(actionRow, LinearLayout.LayoutParams(-1, dp(44)))
+        overlay.addView(bottomPanel, FrameLayout.LayoutParams(-1, dp(158), Gravity.BOTTOM))
 
         fun resetTransform() {
             photo.scaleX = 1f
