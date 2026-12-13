@@ -975,6 +975,8 @@ class MainActivity : FragmentActivity() {
                     val item = row.item
                     val cellSize = (resources.displayMetrics.widthPixels - dp(4)) / columns
                     h.frame.layoutParams = h.frame.layoutParams.apply { width = cellSize; height = cellSize }
+                    h.photo.contentDescription = (if (item.isVideo) "视频：" else "照片：") + item.name
+                    h.frame.contentDescription = h.photo.contentDescription
                     Glide.with(h.photo).load(item.uri).centerCrop().thumbnail(0.12f).into(h.photo)
                     h.frame.findViewWithTag<View>("video_badge")?.let { h.frame.removeView(it) }
                     h.frame.findViewWithTag<View>("selected_badge")?.let { h.frame.removeView(it) }
@@ -1211,7 +1213,10 @@ class MainActivity : FragmentActivity() {
             }
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val image = holder.itemView as ImageView
-                Glide.with(image).load(images[position].uri).override(dp(58), dp(58)).centerCrop().dontAnimate().thumbnail(0.15f).into(image)
+                val currentItem = images[position]
+                image.contentDescription = "照片缩略图：${currentItem.name}"
+                image.tooltipText = currentItem.name
+                Glide.with(image).load(currentItem.uri).override(dp(58), dp(58)).centerCrop().dontAnimate().thumbnail(0.15f).into(image)
                 image.alpha = if (position == index) 1f else 0.58f
                 image.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(Color.TRANSPARENT)
