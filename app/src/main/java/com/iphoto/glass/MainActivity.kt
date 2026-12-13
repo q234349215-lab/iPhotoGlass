@@ -1827,17 +1827,34 @@ class MainActivity : FragmentActivity() {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = if (first) "设置至少 6 位数字密码" else "输入隐藏相簿密码"
         }
+        val confirmField = if (first) EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "再次输入新密码"
+        } else null
+        val inputPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+            confirmField?.let { addView(it, LinearLayout.LayoutParams(-1, dp(52))) }
+        }
         val dialog = AlertDialog.Builder(this).setTitle(titleOverride ?: if (first) "设置隐藏相簿密码" else "输入密码")
             .setMessage(if (first) "密码只保存在本机。请牢记密码。" else "也可以使用设备指纹解锁。")
-            .setView(input).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
+            .setView(inputPanel).setNegativeButton("取消", null).setPositiveButton("确定", null).create()
         dialog.setOnShowListener {
             dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             confirm.setOnClickListener {
                 val pinChars = input.text.toString().toCharArray()
+                val confirmChars = confirmField?.text?.toString()?.toCharArray()
                 if (pinChars.size !in 6..64) {
                     pinChars.fill('\u0000')
+                    confirmChars?.fill('\u0000')
                     input.error = "密码长度需要为 6 到 64 位"
+                    return@setOnClickListener
+                }
+                if (first && (confirmChars == null || !pinChars.contentEquals(confirmChars))) {
+                    pinChars.fill('\u0000')
+                    confirmChars?.fill('\u0000')
+                    confirmField?.error = "两次输入的密码不一致"
                     return@setOnClickListener
                 }
                 if (!first) {
@@ -1876,6 +1893,7 @@ class MainActivity : FragmentActivity() {
                         failure = e.message ?: "验证失败"
                     } finally {
                         pinChars.fill('\u0000')
+                        confirmChars?.fill('\u0000')
                     }
                     runOnUiThread {
                         if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
