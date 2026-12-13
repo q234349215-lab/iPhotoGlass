@@ -328,6 +328,32 @@ class MainActivity : FragmentActivity() {
             }.setNegativeButton("取消", null).show()
     }
 
+    private fun moveCustomAlbum(name: String, delta: Int) {
+        val names = readCustomAlbums().keys.toMutableList()
+        val from = names.indexOf(name)
+        val to = (from + delta).coerceIn(0, names.lastIndex)
+        if (from < 0 || from == to) {
+            Toast.makeText(this, if (delta < 0) "已经是最前面的相簿" else "已经是最后面的相簿", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val moved = names.removeAt(from)
+        names.add(to, moved)
+        val array = org.json.JSONArray()
+        names.forEach { array.put(it) }
+        prefs.edit().putString("custom_album_order", array.toString()).apply()
+        renderPage()
+    }
+
+    private fun customAlbumOrder(names: Set<String>): List<String> {
+        val saved = mutableListOf<String>()
+        try {
+            val array = org.json.JSONArray(prefs.getString("custom_album_order", "[]"))
+            for (i in 0 until array.length()) array.optString(i).takeIf { it in names && it !in saved }?.let { saved.add(it) }
+        } catch (_: Exception) { }
+        names.forEach { if (it !in saved) saved.add(it) }
+        return saved
+    }
+
     private fun createCustomAlbum(initialUris: List<String> = emptyList()) {
         val nameInput = EditText(this).apply { hint = "输入相簿名" }
         AlertDialog.Builder(this).setTitle("新建相簿")
@@ -455,7 +481,9 @@ class MainActivity : FragmentActivity() {
         if (custom.isNotEmpty()) {
             section("自建相簿")
             val customGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
-            custom.forEach { (name, uriStrings) ->
+            val orderedNames = customAlbumOrder(custom.keys)
+            orderedNames.forEach { name ->
+                val uriStrings = custom[name] ?: mutableListOf()
                 val members = uriStrings.mapNotNull { uriText -> allItems.firstOrNull { it.uri.toString() == uriText } }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -470,10 +498,14 @@ class MainActivity : FragmentActivity() {
                         renderPage()
                     }
                     setOnLongClickListener {
-                        AlertDialog.Builder(this@MainActivity).setItems(arrayOf("设置封面", "重命名", "删除相簿")) { _, choice ->
+                        AlertDialog.Builder(this@MainActivity).setItems(arrayOf("设置封面", "上移相簿", "下移相簿", "重命名", "删除相簿")) { _, choice ->
                             if (choice == 0) {
                                 chooseCustomAlbumCover(name, members)
                             } else if (choice == 1) {
+                                moveCustomAlbum(name, -1)
+                            } else if (choice == 2) {
+                                moveCustomAlbum(name, 1)
+                            } else if (choice == 3) {
                                 val input = EditText(this@MainActivity).apply { setText(name) }
                                 AlertDialog.Builder(this@MainActivity).setTitle("重命名相簿").setView(input)
                                     .setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
