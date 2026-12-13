@@ -102,7 +102,8 @@ class MainActivity : FragmentActivity() {
             override fun handleOnBackPressed() {
                 when {
                     selecting -> exitSelection()
-                    page == Page.ALBUM_DETAIL -> navigate(Page.ALBUMS)
+                    page == Page.ALBUM_DETAIL || page == Page.HIDDEN || page == Page.VIDEOS ||
+                        page == Page.SCREENSHOTS || page == Page.RECENTLY_DELETED -> navigate(Page.ALBUMS)
                     page != Page.PHOTOS -> navigate(Page.PHOTOS)
                     else -> finish()
                 }
