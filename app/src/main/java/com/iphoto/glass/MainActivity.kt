@@ -1877,8 +1877,23 @@ class MainActivity : FragmentActivity() {
     private fun vaultPinLockRemainingMillis(): Long {
         val savedBoot = prefs.getInt("vault_pin_lock_boot", -1)
         val boot = currentBootCount()
+        if (boot >= 0 && savedBoot >= 0 && savedBoot != boot) {
+            // A reboot resets elapsedRealtime. Restart the outstanding lock interval
+            // instead of trusting a wall clock that may have been moved backwards.
+            val duration = prefs.getLong("vault_pin_lock_duration", 0L).coerceAtLeast(0L)
+            if (duration > 0L) {
+                val elapsedUntil = SystemClock.elapsedRealtime() + duration
+                val wallUntil = System.currentTimeMillis() + duration
+                prefs.edit()
+                    .putLong("vault_pin_lock_elapsed_until", elapsedUntil)
+                    .putLong("vault_pin_lock_until", wallUntil)
+                    .putInt("vault_pin_lock_boot", boot)
+                    .commit()
+                return duration
+            }
+        }
         return if (boot >= 0 && savedBoot == boot) {
-            prefs.getLong("vault_pin_lock_elapsed_until", 0L) - SystemClock.elapsedRealtime()
+            (prefs.getLong("vault_pin_lock_elapsed_until", 0L) - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         } else {
             (prefs.getLong("vault_pin_lock_until", 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
         }
@@ -1977,6 +1992,7 @@ class MainActivity : FragmentActivity() {
                                 .remove("vault_pin_lock_until")
                                 .remove("vault_pin_lock_elapsed_until")
                                 .remove("vault_pin_lock_boot")
+                                .remove("vault_pin_lock_duration")
                                 .putInt("vault_pin_lock_level", 0)
                                 .apply()
                             dialog.dismiss()
@@ -1990,6 +2006,7 @@ class MainActivity : FragmentActivity() {
                                 val lockMillis = 30_000L * (1L shl level)
                                 editor.putLong("vault_pin_lock_until", System.currentTimeMillis() + lockMillis)
                                     .putLong("vault_pin_lock_elapsed_until", SystemClock.elapsedRealtime() + lockMillis)
+                                    .putLong("vault_pin_lock_duration", lockMillis)
                                     .putInt("vault_pin_lock_boot", currentBootCount())
                                     .putInt("vault_pin_failures", 0)
                                     .putInt("vault_pin_lock_level", (level + 1).coerceAtMost(5))
