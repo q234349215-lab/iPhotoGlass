@@ -83,6 +83,7 @@ class MainActivity : FragmentActivity() {
     private var activeVaultImportProgress: android.app.Dialog? = null
     @Volatile private var vaultOpenGeneration = 0L
     @Volatile private var pinWorkGeneration = 0L
+    @Volatile private var vaultImportGeneration = 0L
     private var vaultListGeneration = 0L
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
@@ -148,6 +149,7 @@ class MainActivity : FragmentActivity() {
         // Invalidate in-flight decryptions before cleaning any temporary plaintext.
         vaultOpenGeneration++
         pinWorkGeneration++
+        vaultImportGeneration++
         vaultListGeneration++
         activeVaultProgress?.dismiss()
         activeVaultProgress = null
@@ -168,6 +170,7 @@ class MainActivity : FragmentActivity() {
     override fun onDestroy() {
         // Invalidate any queued or running sensitive-media work before releasing executors.
         vaultOpenGeneration++
+        vaultImportGeneration++
         vaultListGeneration++
         mediaRefreshGeneration++
         mediaExecutor.shutdownNow()
@@ -2072,6 +2075,7 @@ class MainActivity : FragmentActivity() {
         progress.show()
         progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         activeVaultImportProgress = progress
+        val importGeneration = ++vaultImportGeneration
         mediaExecutor.execute {
             var target: File? = null
             var pending: File? = null
@@ -2101,7 +2105,7 @@ class MainActivity : FragmentActivity() {
                         output.write(cipher.iv)
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
-                            if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                            if (Thread.currentThread().isInterrupted || importGeneration != vaultImportGeneration || isFinishing || isDestroyed) {
                                 throw java.io.InterruptedIOException("隐藏相簿导入已取消")
                             }
                             val count = input.read(buffer)
@@ -2122,7 +2126,7 @@ class MainActivity : FragmentActivity() {
                 check(pending.length() == expectedEncryptedSize) { "加密文件校验失败，写入可能不完整" }
                 // Authenticate the GCM tag and verify the complete payload before publishing it.
                 verifyVaultImport(pending, mime, totalRead)
-                if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                if (Thread.currentThread().isInterrupted || importGeneration != vaultImportGeneration || isFinishing || isDestroyed) {
                     throw java.io.InterruptedIOException("隐藏相簿导入已取消")
                 }
                 check(pending.renameTo(target)) { "无法完成加密文件写入" }
@@ -2133,6 +2137,7 @@ class MainActivity : FragmentActivity() {
                 failure = e.message ?: "未知错误"
             }
             runOnUiThread {
+                if (importGeneration != vaultImportGeneration) return@runOnUiThread
                 if (activeVaultImportProgress === progress) activeVaultImportProgress = null
                 val shouldNotify = !isFinishing && !isDestroyed && progress.isShowing
                 progress.dismiss()
