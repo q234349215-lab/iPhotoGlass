@@ -2160,8 +2160,8 @@ class MainActivity : FragmentActivity() {
             try {
                 val mime = contentResolver.getType(uri)
                     ?: throw IllegalArgumentException("无法识别文件类型")
-                require(mime.startsWith("image/") || mime.startsWith("video/")) {
-                    "仅支持导入照片和视频"
+                require(VaultStoragePolicy.isSupportedMediaMime(mime)) {
+                    "仅支持导入有效的照片和视频文件类型"
                 }
                 val mimeBytes = mime.toByteArray(Charsets.UTF_8)
                 require(mimeBytes.isNotEmpty() && mimeBytes.size <= 255) { "文件类型信息无效" }
@@ -2213,7 +2213,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
-                val expectedEncryptedSize = 5L + 1L + mimeBytes.size + 12L + totalRead + 16L
+                val expectedEncryptedSize = VaultStoragePolicy.expectedEncryptedSize(mimeBytes.size, totalRead)
                 check(pending.length() == expectedEncryptedSize) { "加密文件校验失败，写入可能不完整" }
                 // Authenticate the GCM tag and verify the complete payload before publishing it.
                 verifyVaultImport(pending, mime, totalRead, importGeneration)
