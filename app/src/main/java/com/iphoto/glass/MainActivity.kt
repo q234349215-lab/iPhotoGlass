@@ -1124,7 +1124,7 @@ class MainActivity : FragmentActivity() {
             }
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val image = holder.itemView as ImageView
-                Glide.with(image).load(images[position].uri).centerCrop().thumbnail(0.15f).into(image)
+                Glide.with(image).load(images[position].uri).override(dp(58), dp(58)).centerCrop().dontAnimate().thumbnail(0.15f).into(image)
                 image.alpha = if (position == index) 1f else 0.58f
                 image.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(Color.TRANSPARENT)
@@ -1214,6 +1214,10 @@ class MainActivity : FragmentActivity() {
 
         val dialog = immersiveDialog(overlay)
         overlay.setTag(dialog)
+        dialog.setOnDismissListener {
+            Glide.with(photo).clear(photo)
+            strip.adapter = null
+        }
     }
     private fun itemActions(item: MediaItem) {
         if (page == Page.RECENTLY_DELETED) {
