@@ -255,6 +255,7 @@ class MainActivity : FragmentActivity() {
         }
         glassDialog.window?.apply {
             setGravity(Gravity.BOTTOM)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             setDimAmount(0f)
             setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.argb(178, 255, 255, 255))
