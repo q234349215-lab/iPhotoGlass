@@ -2265,9 +2265,9 @@ class MainActivity : FragmentActivity() {
                     require(length in 1..255)
                     val mime = String(ByteArray(length).also { input.readFully(it) }, Charsets.UTF_8)
                     when {
-                        mime.startsWith("image/") -> "照片"
-                        mime.startsWith("video/") -> "视频"
-                        else -> "媒体文件"
+                        VaultStoragePolicy.isSupportedMediaMime(mime) && mime.startsWith("image/") -> "照片"
+                        VaultStoragePolicy.isSupportedMediaMime(mime) && mime.startsWith("video/") -> "视频"
+                        else -> "加密文件"
                     }
                 }
             }
@@ -2389,6 +2389,7 @@ class MainActivity : FragmentActivity() {
                     val mimeBytes = ByteArray(mimeLength)
                     input.readFully(mimeBytes)
                     mime = String(mimeBytes, Charsets.UTF_8)
+                    require(VaultStoragePolicy.isSupportedMediaMime(mime)) { "加密文件类型信息无效" }
                     iv = ByteArray(12)
                     input.readFully(iv)
                 } else {
