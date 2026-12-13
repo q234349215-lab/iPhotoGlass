@@ -90,7 +90,7 @@ class MainActivity : FragmentActivity() {
         }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(246, 246, 250)) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(14), dp(20), dp(6))
@@ -127,15 +127,15 @@ class MainActivity : FragmentActivity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+            setPadding(dp(7), dp(7), dp(7), dp(7))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.argb(218, 255, 255, 255), Color.argb(190, 242, 245, 250))
+                intArrayOf(Color.argb(242, 255, 255, 255), Color.argb(218, 238, 241, 248))
             ).apply {
-                cornerRadius = dp(30).toFloat()
-                setStroke(dp(1), Color.argb(210, 255, 255, 255))
+                cornerRadius = dp(32).toFloat()
+                setStroke(dp(1), Color.argb(235, 255, 255, 255))
             }
-            elevation = dp(18).toFloat()
+            elevation = dp(20).toFloat()
             clipToOutline = true
         }
         navItems.clear()
@@ -143,7 +143,12 @@ class MainActivity : FragmentActivity() {
             Triple("▦", "照片", Page.PHOTOS), Triple("▤", "相簿", Page.ALBUMS),
             Triple("♡", "为你推荐", Page.FAVORITES), Triple("⌕", "搜索", Page.SEARCH)
         ).forEach { (icon, label, target) ->
-            val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(4)) }
+            val b = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, dp(4))
+                background = if (target == page) rounded(Color.argb(225, 226, 237, 255), dp(23).toFloat()) else null
+            }
             b.addView(text(icon, 21f, if (target == page) blue else muted, target == page))
             b.addView(text(label, 10f, if (target == page) blue else muted, target == page))
             b.layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
@@ -168,6 +173,7 @@ class MainActivity : FragmentActivity() {
                 setTypeface(typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             }
             (view.getChildAt(1) as? TextView)?.setTextColor(if (active) blue else muted)
+            view.background = if (active) rounded(Color.argb(225, 226, 237, 255), dp(23).toFloat()) else null
         }
         if (target == Page.HIDDEN) authenticateVault { renderPage() } else renderPage()
     }
