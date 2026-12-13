@@ -1095,7 +1095,7 @@ class MainActivity : FragmentActivity() {
             .setNegativeButton("取消", null).setNeutralButton("旋转 90°", null)
             .setPositiveButton("保存编辑副本", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation; cropOverlay.rotation = rotation }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 saveButton.isEnabled = false
