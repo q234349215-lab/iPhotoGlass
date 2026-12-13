@@ -677,7 +677,7 @@ class MainActivity : FragmentActivity() {
         }
         val shortcuts = mutableListOf(
             Triple("♡", "个人收藏", Page.FAVORITES) to allItems.count { isFavorite(it.uri) },
-            Triple("🔒", "已隐藏", Page.HIDDEN) to (vaultDir().listFiles()?.count { it.isFile && it.extension.equals("ivault", ignoreCase = true) } ?: 0),
+            Triple("🔒", "已隐藏", Page.HIDDEN) to (vaultDir().listFiles()?.count(VaultStoragePolicy::isEncryptedVaultFile) ?: 0),
             Triple("▶", "视频", Page.VIDEOS) to allItems.count { it.isVideo },
             Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount()
         )
@@ -2296,7 +2296,7 @@ class MainActivity : FragmentActivity() {
         list.addView(changePin, LinearLayout.LayoutParams(-1, dp(44)).apply {
             setMargins(dp(16), 0, dp(16), dp(12))
         })
-        val files = vaultDir().listFiles()?.filter { it.isFile && it.extension.equals("ivault", ignoreCase = true) }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        val files = vaultDir().listFiles()?.filter(VaultStoragePolicy::isEncryptedVaultFile)?.sortedByDescending { it.lastModified() } ?: emptyList()
         subtitle.text = "${files.size} 个已加密项目 · 正在读取项目类型…"
         if (files.isEmpty()) {
             subtitle.text = "0 个已加密项目 · 仅保存在本机"
