@@ -8,8 +8,11 @@ import java.util.Locale
  * Kept separate from Activity code so the safety policy can be unit tested.
  */
 internal object VaultStoragePolicy {
+    fun isEncryptedVaultFile(file: File): Boolean =
+        file.isFile && file.extension.equals("ivault", ignoreCase = true)
+
     fun hasEncryptedVaultItems(files: Array<File>?): Boolean =
-        files?.any { it.isFile && it.extension.equals("ivault", ignoreCase = true) } == true
+        files?.any(::isEncryptedVaultFile) == true
 
     fun isSupportedMediaMime(mime: String): Boolean {
         val separator = mime.indexOf('/')
