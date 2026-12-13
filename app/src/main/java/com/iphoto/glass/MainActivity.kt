@@ -305,6 +305,29 @@ class MainActivity : FragmentActivity() {
         prefs.edit().putString("custom_albums_json", json.toString()).apply()
     }
 
+    private fun customAlbumCoverKey(name: String) = "custom_album_cover:$name"
+
+    private fun setCustomAlbumCover(name: String, uri: String?) {
+        prefs.edit().apply {
+            if (uri.isNullOrBlank()) remove(customAlbumCoverKey(name))
+            else putString(customAlbumCoverKey(name), uri)
+        }.apply()
+    }
+
+    private fun chooseCustomAlbumCover(name: String, members: List<MediaItem>) {
+        if (members.isEmpty()) {
+            Toast.makeText(this, "相簿为空，无法设置封面", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = members.map { it.name.ifBlank { if (it.isVideo) "视频" else "照片" } }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("选择「$name」的封面")
+            .setItems(labels) { _, which ->
+                setCustomAlbumCover(name, members[which].uri.toString())
+                Toast.makeText(this, "相簿封面已更新", Toast.LENGTH_SHORT).show()
+                renderPage()
+            }.setNegativeButton("取消", null).show()
+    }
+
     private fun createCustomAlbum(initialUris: List<String> = emptyList()) {
         val nameInput = EditText(this).apply { hint = "输入相簿名" }
         AlertDialog.Builder(this).setTitle("新建相簿")
@@ -447,8 +470,10 @@ class MainActivity : FragmentActivity() {
                         renderPage()
                     }
                     setOnLongClickListener {
-                        AlertDialog.Builder(this@MainActivity).setItems(arrayOf("重命名", "删除相簿")) { _, choice ->
+                        AlertDialog.Builder(this@MainActivity).setItems(arrayOf("设置封面", "重命名", "删除相簿")) { _, choice ->
                             if (choice == 0) {
+                                chooseCustomAlbumCover(name, members)
+                            } else if (choice == 1) {
                                 val input = EditText(this@MainActivity).apply { setText(name) }
                                 AlertDialog.Builder(this@MainActivity).setTitle("重命名相簿").setView(input)
                                     .setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
@@ -457,7 +482,12 @@ class MainActivity : FragmentActivity() {
                                         if (nextName.isNotBlank() && (nextName == name || !current.containsKey(nextName))) {
                                             val contents = current.remove(name) ?: mutableListOf()
                                             current[nextName] = contents
+                                            val oldCover = prefs.getString(customAlbumCoverKey(name), null)
                                             writeCustomAlbums(current)
+                                            if (oldCover != null) {
+                                                setCustomAlbumCover(nextName, oldCover)
+                                                setCustomAlbumCover(name, null)
+                                            }
                                             renderPage()
                                         } else Toast.makeText(this@MainActivity, "名称无效或已存在", Toast.LENGTH_SHORT).show()
                                     }.show()
@@ -467,6 +497,7 @@ class MainActivity : FragmentActivity() {
                                         val current = readCustomAlbums()
                                         current.remove(name)
                                         writeCustomAlbums(current)
+                                        setCustomAlbumCover(name, null)
                                         renderPage()
                                     }.show()
                             }
@@ -474,7 +505,11 @@ class MainActivity : FragmentActivity() {
                         true
                     }
                 }
-                val cover = if (members.isNotEmpty()) preview(members.first().uri, -1, dp(142)) else ImageView(this).apply {
+                val savedCover = prefs.getString(customAlbumCoverKey(name), null)
+                val chosenCover = savedCover?.let { saved -> members.firstOrNull { it.uri.toString() == saved } }
+                if (savedCover != null && chosenCover == null) setCustomAlbumCover(name, null)
+                val coverItem = chosenCover ?: members.firstOrNull()
+                val cover = if (coverItem != null) preview(coverItem.uri, -1, dp(142)) else ImageView(this).apply {
                     setBackgroundColor(Color.rgb(225, 229, 238))
                     scaleType = ImageView.ScaleType.CENTER
                     setImageResource(android.R.drawable.ic_menu_gallery)
@@ -512,6 +547,8 @@ class MainActivity : FragmentActivity() {
         }
         val removeUris = selectedItems.map { it.toString() }.toSet()
         albums[selectedAlbumName] = members.filterNot { it in removeUris }.toMutableList()
+        val currentCover = prefs.getString(customAlbumCoverKey(selectedAlbumName), null)
+        if (currentCover != null && currentCover in removeUris) setCustomAlbumCover(selectedAlbumName, null)
         writeCustomAlbums(albums)
         selectedAlbumItems = selectedAlbumItems.filterNot { selectedItems.contains(it.uri) }
         Toast.makeText(this, "已从相簿移除，设备原照片不会删除", Toast.LENGTH_SHORT).show()
