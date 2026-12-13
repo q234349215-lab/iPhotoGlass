@@ -805,7 +805,22 @@ class MainActivity : FragmentActivity() {
             return
         }
 
-        val images = allItems.filter { !it.isVideo }
+        val visibleItems = when (page) {
+            Page.ALBUM_DETAIL -> selectedAlbumItems
+            Page.FAVORITES -> allItems.filter { isFavorite(it.uri) }
+            Page.SEARCH -> allItems.filter { it.name.contains(queryText, true) || it.bucket.contains(queryText, true) }
+            Page.VIDEOS -> allItems.filter { it.isVideo }
+            Page.SCREENSHOTS -> allItems.filter { media ->
+                val name = media.name.lowercase(Locale.ROOT)
+                val bucket = media.bucket.lowercase(Locale.ROOT)
+                name.contains("screenshot") || name.contains("screen_shot") || name.contains("截屏") ||
+                    name.contains("屏幕截图") || bucket.contains("screenshot") ||
+                    bucket.contains("截屏") || bucket.contains("屏幕截图")
+            }
+            else -> allItems
+        }
+        val pageImages = visibleItems.filter { !it.isVideo }
+        val images = if (pageImages.any { it.uri == item.uri }) pageImages else allItems.filter { !it.isVideo }
         if (images.isEmpty()) return
         var index = images.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
         val photo = ImageView(this).apply {
