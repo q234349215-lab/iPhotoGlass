@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ClipData
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.ExifInterface
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -951,14 +952,31 @@ class MainActivity : FragmentActivity() {
         }.show()
     }
 
+    private fun exifRotation(uri: Uri): Float {
+        return try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                ExifInterface(input).rotationDegrees.toFloat()
+            } ?: 0f
+        } catch (_: Exception) { 0f }
+    }
+
+    private fun rotateBitmap(bitmap: android.graphics.Bitmap, degrees: Float): android.graphics.Bitmap {
+        if (degrees == 0f) return bitmap
+        val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+        return android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }
+
     private fun editPhoto(item: MediaItem) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } } catch (_: Exception) { }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) { Toast.makeText(this, "无法读取这张照片", Toast.LENGTH_SHORT).show(); return }
         var sample = 1
         while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
-        val bitmap = try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } } catch (_: Exception) { null }
-        if (bitmap == null) { Toast.makeText(this, "照片加载失败", Toast.LENGTH_SHORT).show(); return }
+        val decodedPreview = try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } } catch (_: Exception) { null }
+        if (decodedPreview == null) { Toast.makeText(this, "照片加载失败", Toast.LENGTH_SHORT).show(); return }
+        val exifDegrees = exifRotation(item.uri)
+        val bitmap = try { rotateBitmap(decodedPreview, exifDegrees) } catch (e: Exception) { decodedPreview }
+        if (bitmap !== decodedPreview && !decodedPreview.isRecycled) decodedPreview.recycle()
 
         var rotation = 0f
         var brightness = 0
@@ -1025,8 +1043,10 @@ class MainActivity : FragmentActivity() {
                     var target: Uri? = null
                     var failure: String? = null
                     try {
-                        source = contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it) }
+                        val decodedOriginal = contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it) }
                             ?: throw IllegalStateException("无法读取原始照片")
+                        source = try { rotateBitmap(decodedOriginal, exifDegrees) } catch (e: Exception) { decodedOriginal }
+                        if (source !== decodedOriginal && !decodedOriginal.isRecycled) decodedOriginal.recycle()
                         val base = if (saveBrightness != 0 || saveContrast != 100) {
                             android.graphics.Bitmap.createBitmap(source!!.width, source!!.height, android.graphics.Bitmap.Config.ARGB_8888).also { destination ->
                                 val canvas = android.graphics.Canvas(destination)
