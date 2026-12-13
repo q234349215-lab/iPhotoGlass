@@ -847,16 +847,52 @@ class MainActivity : FragmentActivity() {
         overlay.setTag(dialog)
     }
     private fun itemActions(item: MediaItem) {
-        AlertDialog.Builder(this).setItems(arrayOf("照片信息", "分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
-            when (which) {
-                0 -> showItemInfo(item)
-                1 -> { val send = Intent(Intent.ACTION_SEND).setType(if (item.isVideo) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, item.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(send, "分享")) }
-                2 -> importToVault(item.uri)
-                3 -> toggleFavorite(item)
+        AlertDialog.Builder(this).setItems(if (item.isVideo) arrayOf("视频信息", "分享", "加入隐藏相簿", "收藏/取消收藏") else arrayOf("照片信息", "编辑照片", "分享", "加入隐藏相簿", "收藏/取消收藏")) { _, which ->
+            when {
+                which == 0 -> showItemInfo(item)
+                !item.isVideo && which == 1 -> editPhoto(item)
+                (item.isVideo && which == 1) || (!item.isVideo && which == 2) -> { val send = Intent(Intent.ACTION_SEND).setType(if (item.isVideo) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, item.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivity(Intent.createChooser(send, "分享")) }
+                (item.isVideo && which == 2) || (!item.isVideo && which == 3) -> importToVault(item.uri)
+                (item.isVideo && which == 3) || (!item.isVideo && which == 4) -> toggleFavorite(item)
             }
         }.show()
     }
 
+    private fun editPhoto(item: MediaItem) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } } catch (_: Exception) { }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) { Toast.makeText(this, "无法读取这张照片", Toast.LENGTH_SHORT).show(); return }
+        var sample = 1
+        while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+        val bitmap = try { contentResolver.openInputStream(item.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } } catch (_: Exception) { null }
+        if (bitmap == null) { Toast.makeText(this, "照片加载失败", Toast.LENGTH_SHORT).show(); return }
+        var rotation = 0f
+        val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
+        val preview = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(image, FrameLayout.LayoutParams(-1, -1)) }
+        val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(preview).setNegativeButton("取消", null).setNeutralButton("旋转 90°", null).setPositiveButton("保存副本", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    val matrix = android.graphics.Matrix().apply { postRotate(rotation) }
+                    val output = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                    val values = android.content.ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "Edited_" + System.currentTimeMillis() + ".jpg")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                        if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/iPhotoGlass/Edited")
+                    }
+                    val target = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IllegalStateException("无法创建保存文件")
+                    val saved = contentResolver.openOutputStream(target)?.use { output.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) } == true
+                    output.recycle()
+                    if (!saved) { contentResolver.delete(target, null, null); throw IllegalStateException("写入失败") }
+                    Toast.makeText(this, "已保存编辑副本", Toast.LENGTH_SHORT).show(); refreshMedia(); dialog.dismiss()
+                } catch (e: Exception) { Toast.makeText(this, "保存失败：" + (e.message ?: "未知错误"), Toast.LENGTH_LONG).show() }
+            }
+        }
+        dialog.setOnDismissListener { if (!bitmap.isRecycled) bitmap.recycle() }
+        dialog.show()
+        dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.78f).toInt())
+    }
     private fun showItemInfo(item: MediaItem) {
         var displayName = item.name.ifBlank { "未命名文件" }
         var mime = if (item.isVideo) "video/*" else "image/*"
