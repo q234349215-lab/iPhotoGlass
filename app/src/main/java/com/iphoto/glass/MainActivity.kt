@@ -1434,6 +1434,11 @@ class MainActivity : FragmentActivity() {
                 frame.addView(repeat, FrameLayout.LayoutParams(dp(76), dp(42), Gravity.TOP or Gravity.END).apply {
                     setMargins(0, dp(82), dp(16), 0)
                 })
+                // Hide auxiliary actions immediately; the controller listener may not
+                // emit an initial callback until the first visibility transition.
+                more.visibility = View.GONE
+                speed.visibility = View.GONE
+                repeat.visibility = View.GONE
                 // Keep only the close affordance visible at rest. The auxiliary
                 // controls follow the native player controller's auto-hide state.
                 playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility: Int ->
