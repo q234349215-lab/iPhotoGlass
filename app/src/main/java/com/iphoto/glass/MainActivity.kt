@@ -2271,12 +2271,25 @@ class MainActivity : FragmentActivity() {
                         val values = android.content.ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, "Edited_" + System.currentTimeMillis() + ".jpg")
                             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/iPhotoGlass/Edited")
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/iPhotoGlass/Edited")
+                                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                            }
                         }
                         target = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                             ?: throw IllegalStateException("无法创建保存文件")
-                        val saved = contentResolver.openOutputStream(target!!)?.use { output!!.compress(android.graphics.Bitmap.CompressFormat.JPEG, 96, it) } == true
+                        val saved = contentResolver.openOutputStream(target!!)?.use { stream ->
+                            output!!.compress(android.graphics.Bitmap.CompressFormat.JPEG, 96, stream)
+                        } == true
                         if (!saved) throw IllegalStateException("写入失败")
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val publish = android.content.ContentValues().apply {
+                                put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            }
+                            if (contentResolver.update(target!!, publish, null, null) <= 0) {
+                                throw IllegalStateException("无法将编辑照片发布到系统相册")
+                            }
+                        }
                     } catch (_: OutOfMemoryError) {
                         failure = "照片分辨率过高，设备内存不足；原图未被修改"
                     } catch (e: Exception) {
