@@ -1765,6 +1765,23 @@ class MainActivity : FragmentActivity() {
         }
         close.setOnClickListener { (overlay.getTag() as? android.app.Dialog)?.dismiss() }
         more.setOnClickListener { itemActions(images[index]) }
+        var viewerChromeVisible = true
+        val viewerChrome = listOf(topScrim, filename, close, more, bottomPanel)
+        fun setViewerChromeVisible(visible: Boolean) {
+            viewerChromeVisible = visible
+            viewerChrome.forEach { control ->
+                control.animate().cancel()
+                if (visible) {
+                    control.visibility = View.VISIBLE
+                    control.alpha = 0f
+                    control.animate().alpha(1f).setDuration(150).start()
+                } else {
+                    control.animate().alpha(0f).setDuration(120).withEndAction {
+                        if (!viewerChromeVisible) control.visibility = View.GONE
+                    }.start()
+                }
+            }
+        }
         displayImage()
 
         fun clampPhotoPan() {
@@ -1799,6 +1816,13 @@ class MainActivity : FragmentActivity() {
             }
         })
         val tapDetector = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
+                // Match the iOS Photos interaction: one tap fades the viewer chrome
+                // (top actions and bottom filmstrip) in or out; a double tap remains zoom.
+                setViewerChromeVisible(!viewerChromeVisible)
+                return true
+            }
+
             override fun onDoubleTap(event: MotionEvent): Boolean {
                 photo.animate().cancel()
                 val currentScale = photo.scaleX.coerceAtLeast(1f)
