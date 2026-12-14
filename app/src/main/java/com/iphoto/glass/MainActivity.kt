@@ -99,6 +99,8 @@ class MainActivity : FragmentActivity() {
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
     private var returnedFromBackground = false
+    private var appLockNeedsAuth = false
+    private var appLockPromptActive = false
 
     private fun cleanupSensitiveTempFiles() {
         cacheDir.listFiles()?.filter {
@@ -112,6 +114,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cleanupSensitiveTempFiles()
+        appLockNeedsAuth = prefs.getBoolean("app_lock_enabled", false)
         buildShell()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -158,11 +161,25 @@ class MainActivity : FragmentActivity() {
         if (page == Page.HIDDEN && vaultNeedsReauth) {
             vaultNeedsReauth = false
             authenticateVault { renderPage() }
+        } else if (appLockNeedsAuth && prefs.getBoolean("app_lock_enabled", false) && !appLockPromptActive) {
+            appLockPromptActive = true
+            authenticateVault {
+                appLockNeedsAuth = false
+                appLockPromptActive = false
+                content.alpha = 1f
+                renderPage()
+            }
+            // A cancelled biometric prompt can be retried the next time the app resumes.
+            window.decorView.postDelayed({ appLockPromptActive = false }, 1200)
         }
     }
 
     override fun onStop() {
         returnedFromBackground = true
+        if (prefs.getBoolean("app_lock_enabled", false)) {
+            appLockNeedsAuth = true
+            content.alpha = 0f
+        }
         // Never leave decrypted vault content visible after the app is backgrounded.
         if (page == Page.HIDDEN) {
             vaultNeedsReauth = true
@@ -223,13 +240,13 @@ class MainActivity : FragmentActivity() {
         }
 
     private fun buildShell() {
-        root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(246, 246, 250)) }
+        root = FrameLayout(this).apply { setBackgroundColor(Color.WHITE) }
         val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(6))
+            setPadding(dp(20), dp(10), dp(20), dp(6))
         }
-        title = text("照片", 36f, ink, true)
+        title = text("照片", 34f, ink, true).apply { letterSpacing = -0.035f }
         subtitle = text(" ", 13f, muted)
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
@@ -249,6 +266,12 @@ class MainActivity : FragmentActivity() {
         }
         titleRow.addView(sortButton)
         titleRow.addView(selectButton)
+        val settingsButton = text("设置", 14f, blue, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), 0, dp(8))
+            setOnClickListener { showAppSettings() }
+        }
+        titleRow.addView(settingsButton)
         header.addView(titleRow)
         header.addView(subtitle)
         search = EditText(this).apply {
@@ -268,7 +291,7 @@ class MainActivity : FragmentActivity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(7), dp(7), dp(7), dp(7))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
             background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             elevation = dp(22).toFloat()
             clipToOutline = true
@@ -2537,6 +2560,50 @@ class MainActivity : FragmentActivity() {
         })
         val info = BiometricPrompt.PromptInfo.Builder().setTitle("解锁隐藏相簿").setSubtitle("使用指纹或设备生物识别验证").setNegativeButtonText("使用密码").build()
         try { prompt.authenticate(info) } catch (_: Exception) { pinDialog(false) { onSuccess() } }
+    }
+
+    private fun showAppSettings() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        panel.addView(text("隐私与安全", 13f, muted, true).apply {
+            setPadding(0, dp(4), 0, dp(10))
+        })
+        val appLock = Switch(this).apply {
+            text = "启动时使用指纹解锁"
+            textSize = 15f
+            setTextColor(ink)
+            isChecked = prefs.getBoolean("app_lock_enabled", false)
+        }
+        panel.addView(appLock, LinearLayout.LayoutParams(-1, dp(52)))
+        panel.addView(text("开启后，应用从后台返回时需要指纹或设备生物识别验证；也可使用隐藏相簿密码作为备用验证。", 12f, muted).apply {
+            setPadding(0, dp(4), 0, dp(12))
+        })
+        appLock.setOnCheckedChangeListener { _, enabled ->
+            if (enabled) {
+                if (prefs.getString("pin_hash", null) == null) {
+                    pinDialog(true, "设置应用解锁密码") {
+                        prefs.edit().putBoolean("app_lock_enabled", true).apply()
+                        appLockNeedsAuth = false
+                        Toast.makeText(this, "已开启应用指纹解锁", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    prefs.edit().putBoolean("app_lock_enabled", true).apply()
+                    Toast.makeText(this, "已开启应用指纹解锁", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                prefs.edit().putBoolean("app_lock_enabled", false).apply()
+                appLockNeedsAuth = false
+                Toast.makeText(this, "已关闭应用锁", Toast.LENGTH_SHORT).show()
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("设置")
+            .setView(panel)
+            .setPositiveButton("完成", null)
+            .setNeutralButton("修改解锁密码") { _, _ -> changeVaultPin() }
+            .show()
     }
 
     private fun changeVaultPin() {
