@@ -1054,20 +1054,21 @@ class MainActivity : FragmentActivity() {
                 return true
             }
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                // Keep the current grid geometry stable while fingers move. Reflowing
-                // GridLayoutManager on every scale callback causes flashing and uneven gaps.
                 accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.42f, 2.2f)
-                return true
-            }
-            override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
-                val targetColumns = Math.round(startColumns / accumulatedScale).toInt().coerceIn(2, 7)
+                val effectiveColumns = startColumns.toFloat() / accumulatedScale
+                var targetColumns = columns
+                // Hysteresis prevents finger tremor from bouncing between adjacent grid sizes.
+                while (targetColumns > 2 && effectiveColumns < targetColumns - 0.58f) targetColumns--
+                while (targetColumns < 7 && effectiveColumns > targetColumns + 0.58f) targetColumns++
                 if (targetColumns != columns) {
                     columns = targetColumns
                     gridLayout.spanCount = targetColumns
-                    // Payload updates only cell bounds; Glide keeps the decoded image cache.
+                    // Rebind only the tile bounds. No view-layer scaling, no cross-fade,
+                    // and Glide keeps the decoded thumbnails cached.
                     adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
                     recycler.requestLayout()
                 }
+                return true
             }
         })
         // Keep decoded thumbnails and holders warm while changing grid density.
