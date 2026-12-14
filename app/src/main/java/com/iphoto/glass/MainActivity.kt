@@ -1105,7 +1105,7 @@ class MainActivity : FragmentActivity() {
                 }
                 return object : RecyclerView.ViewHolder(label) {}
             }
-            val size = resources.displayMetrics.widthPixels / columns - dp(2)
+            val size = resources.displayMetrics.widthPixels / columns
             val frame = FrameLayout(this@MainActivity).apply {
                 layoutParams = ViewGroup.LayoutParams(size, size)
                 clipToOutline = true
@@ -1121,7 +1121,7 @@ class MainActivity : FragmentActivity() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
             if (payloads.contains("grid_density")) {
                 if (holder is PhotoHolder) {
-                    val cellSize = resources.displayMetrics.widthPixels / columns - dp(2)
+                    val cellSize = resources.displayMetrics.widthPixels / columns
                     holder.frame.layoutParams = holder.frame.layoutParams.apply {
                         width = cellSize
                         height = cellSize
@@ -1138,7 +1138,7 @@ class MainActivity : FragmentActivity() {
                 is GridRow.Photo -> {
                     val h = holder as PhotoHolder
                     val item = row.item
-                    val cellSize = resources.displayMetrics.widthPixels / columns - dp(2)
+                    val cellSize = resources.displayMetrics.widthPixels / columns
                     h.frame.layoutParams = h.frame.layoutParams.apply { width = cellSize; height = cellSize }
                     h.photo.contentDescription = (if (item.isVideo) "视频：" else "照片：") + item.name
                     h.frame.contentDescription = h.photo.contentDescription
