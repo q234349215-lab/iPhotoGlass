@@ -1486,6 +1486,14 @@ class MainActivity : FragmentActivity() {
                     speed.visibility = if (controlsVisible) View.VISIBLE else View.GONE
                     repeat.visibility = if (controlsVisible) View.VISIBLE else View.GONE
                 })
+                ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
+                    val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+                    (close.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); close.layoutParams = it }
+                    (more.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); more.layoutParams = it }
+                    (speed.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(16); speed.layoutParams = it }
+                    (repeat.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(66); repeat.layoutParams = it }
+                    insets
+                }
                 val dialog = immersiveDialog(frame)
                 activeViewerDialog = dialog
                 close.setOnClickListener { dialog.dismiss() }
@@ -1747,6 +1755,13 @@ class MainActivity : FragmentActivity() {
             }
         })
 
+        ViewCompat.setOnApplyWindowInsetsListener(overlay) { _, insets ->
+            val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+            (close.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); close.layoutParams = it }
+            (more.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); more.layoutParams = it }
+            (bottomPanel.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = bars.bottom; bottomPanel.layoutParams = it }
+            insets
+        }
         close.setOnClickListener { (overlay.getTag() as? android.app.Dialog)?.dismiss() }
         more.setOnClickListener { itemActions(images[index]) }
         displayImage()
