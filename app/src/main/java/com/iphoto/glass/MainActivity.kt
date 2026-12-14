@@ -1812,11 +1812,28 @@ class MainActivity : FragmentActivity() {
         bottomPanel.addView(actionRow, LinearLayout.LayoutParams(-1, dp(44)))
         overlay.addView(bottomPanel, FrameLayout.LayoutParams(-1, dp(150), Gravity.BOTTOM))
 
+        var photoZoom = 1f
+        var photoPanX = 0f
+        var photoPanY = 0f
+        fun applyPhotoMatrix() {
+            val drawable = photo.drawable ?: return
+            if (photo.width <= 0 || photo.height <= 0) return
+            val sourceWidth = drawable.intrinsicWidth.coerceAtLeast(1).toFloat()
+            val sourceHeight = drawable.intrinsicHeight.coerceAtLeast(1).toFloat()
+            val fitScale = minOf(photo.width / sourceWidth, photo.height / sourceHeight)
+            val scale = fitScale * photoZoom
+            val left = (photo.width - sourceWidth * scale) / 2f + photoPanX
+            val top = (photo.height - sourceHeight * scale) / 2f + photoPanY
+            photo.imageMatrix = android.graphics.Matrix().apply {
+                setScale(scale, scale)
+                postTranslate(left, top)
+            }
+        }
         fun resetTransform() {
-            photo.scaleX = 1f
-            photo.scaleY = 1f
-            photo.translationX = 0f
-            photo.translationY = 0f
+            photoZoom = 1f
+            photoPanX = 0f
+            photoPanY = 0f
+            applyPhotoMatrix()
         }
         fun displayImage() {
             val current = images[index]
@@ -1970,31 +1987,32 @@ class MainActivity : FragmentActivity() {
         fun clampPhotoPan() {
             val drawable = photo.drawable
             if (drawable == null || photo.width <= 0 || photo.height <= 0) return
-            val intrinsicW = drawable.intrinsicWidth.coerceAtLeast(1).toFloat()
-            val intrinsicH = drawable.intrinsicHeight.coerceAtLeast(1).toFloat()
-            val fit = minOf(photo.width / intrinsicW, photo.height / intrinsicH)
-            val scaledW = intrinsicW * fit * photo.scaleX
-            val scaledH = intrinsicH * fit * photo.scaleY
-            val maxX = maxOf(0f, (scaledW - photo.width) / 2f)
-            val maxY = maxOf(0f, (scaledH - photo.height) / 2f)
-            photo.translationX = photo.translationX.coerceIn(-maxX, maxX)
-            photo.translationY = photo.translationY.coerceIn(-maxY, maxY)
+            val sourceWidth = drawable.intrinsicWidth.coerceAtLeast(1).toFloat()
+            val sourceHeight = drawable.intrinsicHeight.coerceAtLeast(1).toFloat()
+            val fitScale = minOf(photo.width / sourceWidth, photo.height / sourceHeight)
+            val scaledWidth = sourceWidth * fitScale * photoZoom
+            val scaledHeight = sourceHeight * fitScale * photoZoom
+            val maxX = maxOf(0f, (scaledWidth - photo.width) / 2f)
+            val maxY = maxOf(0f, (scaledHeight - photo.height) / 2f)
+            photoPanX = photoPanX.coerceIn(-maxX, maxX)
+            photoPanY = photoPanY.coerceIn(-maxY, maxY)
+            applyPhotoMatrix()
         }
         val scaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                val previous = photo.scaleX
+                val previous = photoZoom
                 val next = (previous * detector.scaleFactor).coerceIn(1f, 5f)
                 val factor = next / previous
-                photo.scaleX = next
-                photo.scaleY = next
+                photoZoom = next
                 if (next <= 1.01f) {
-                    photo.translationX = 0f
-                    photo.translationY = 0f
+                    photoPanX = 0f
+                    photoPanY = 0f
                 } else {
-                    photo.translationX = detector.focusX - (detector.focusX - photo.translationX) * factor
-                    photo.translationY = detector.focusY - (detector.focusY - photo.translationY) * factor
+                    photoPanX = detector.focusX - (detector.focusX - photoPanX) * factor
+                    photoPanY = detector.focusY - (detector.focusY - photoPanY) * factor
                     clampPhotoPan()
                 }
+                applyPhotoMatrix()
                 return true
             }
         })
@@ -2062,11 +2080,11 @@ class MainActivity : FragmentActivity() {
                 MotionEvent.ACTION_UP -> {
                     val dx = event.x - downX
                     val dy = event.y - downY
-                    if (photo.scaleX <= 1.05f && !moved && abs(dx) > dp(58) && abs(dx) > abs(dy)) {
+                    if (photoZoom <= 1.05f && !moved && abs(dx) > dp(58) && abs(dx) > abs(dy)) {
                         val nextIndex = (index + if (dx < 0) 1 else -1).coerceIn(0, images.lastIndex)
                         selectImage(nextIndex)
                     }
-                    if (photo.scaleX <= 1.01f) resetTransform()
+                    if (photoZoom <= 1.01f) resetTransform()
                 }
                 MotionEvent.ACTION_CANCEL -> if (photo.scaleX <= 1.01f) resetTransform()
             }
