@@ -2973,16 +2973,18 @@ class MainActivity : FragmentActivity() {
                 if (shouldNotify) {
                     if (failure == null) {
                         if (page == Page.HIDDEN) showVault()
-                        val movePrompt = AlertDialog.Builder(this)
-                            .setTitle("已安全保存")
-                            .setMessage("加密副本已保存到隐藏相簿。是否将系统相册中的原件移入最近删除？")
-                            .setNegativeButton("保留原件", null)
-                        if (Build.VERSION.SDK_INT >= 30) {
-                            movePrompt.setPositiveButton("移入最近删除") { _, _ ->
-                                requestTrashState(listOf(uri), true, 702)
+                        if (onComplete == null) {
+                            val movePrompt = AlertDialog.Builder(this)
+                                .setTitle("已安全保存")
+                                .setMessage("加密副本已保存到隐藏相簿。是否将系统相册中的原件移入最近删除？")
+                                .setNegativeButton("保留原件", null)
+                            if (Build.VERSION.SDK_INT >= 30) {
+                                movePrompt.setPositiveButton("移入最近删除") { _, _ ->
+                                    requestTrashState(listOf(uri), true, 702)
+                                }
                             }
+                            movePrompt.show()
                         }
-                        movePrompt.show()
                     } else {
                         Toast.makeText(this, "导入失败：$failure", Toast.LENGTH_LONG).show()
                     }
@@ -3074,9 +3076,13 @@ class MainActivity : FragmentActivity() {
                 gravity = Gravity.CENTER
                 setOnClickListener { selectedVaultFiles.clear(); selectedVaultFiles.addAll(files); showVault() }
             }, LinearLayout.LayoutParams(-2, dp(44)))
+            selectionBar.addView(text("恢复所选", 13f, blue, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(10), 0, dp(8), 0)
+                setOnClickListener { restoreSelectedVaultFiles() }
+            }, LinearLayout.LayoutParams(-2, dp(44)))
             selectionBar.addView(text("取消", 13f, blue, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(12), 0, 0, 0)
                 setOnClickListener { selectedVaultFiles.clear(); selectingVault = false; showVault() }
             }, LinearLayout.LayoutParams(-2, dp(44)))
             list.addView(selectionBar)
