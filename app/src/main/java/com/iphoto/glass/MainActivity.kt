@@ -2002,6 +2002,16 @@ class MainActivity : FragmentActivity() {
         controls.addView(contrastBar, LinearLayout.LayoutParams(-1, dp(36)))
         controls.addView(saturationLabel)
         controls.addView(saturationBar, LinearLayout.LayoutParams(-1, dp(36)))
+        for (i in 0 until controls.childCount) {
+            (controls.getChildAt(i) as? Button)?.apply {
+                isAllCaps = false
+                textSize = 14f
+                setTextColor(blue)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(241, 245, 252))
+                elevation = dp(1).toFloat()
+                minHeight = dp(40)
+            }
+        }
         fun colorMatrix(bright: Int, contrastPercent: Int): android.graphics.ColorMatrix {
             val scale = contrastPercent / 100f
             val offset = 128f * (1f - scale) + bright.toFloat()
@@ -2153,6 +2163,9 @@ class MainActivity : FragmentActivity() {
             .setNegativeButton("取消", null).setNeutralButton("旋转 90°", null)
             .setPositiveButton("保存编辑副本", null).create()
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(muted)
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(blue)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(blue)
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation; cropOverlay.rotation = rotation; recordEdit() }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
