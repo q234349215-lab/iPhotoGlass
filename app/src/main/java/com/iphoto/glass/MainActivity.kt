@@ -239,7 +239,8 @@ class MainActivity : FragmentActivity() {
         titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         selectButton = text("选择", 15f, blue, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(4), dp(8))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = glassSurface(dp(18).toFloat(), false)
             setOnClickListener {
                 selecting = !selecting
                 if (!selecting) selectedItems.clear()
@@ -248,14 +249,16 @@ class MainActivity : FragmentActivity() {
         }
         sortButton = text("排序", 14f, blue, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(8), dp(8), dp(8))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = glassSurface(dp(18).toFloat(), false)
             setOnClickListener { showSortOptions() }
         }
         titleRow.addView(sortButton)
         titleRow.addView(selectButton)
         val settingsButton = text("设置", 14f, blue, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), 0, dp(8))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = glassSurface(dp(18).toFloat(), false)
             setOnClickListener { showAppSettings() }
         }
         titleRow.addView(settingsButton)
@@ -983,7 +986,17 @@ class MainActivity : FragmentActivity() {
         if (selecting) {
             val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(4)) }
             bar.addView(text("已选 ${selectedItems.size} 项", 14f, ink, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-            fun action(label: String, click: () -> Unit) { bar.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(blue); gravity = Gravity.CENTER; setPadding(dp(5), dp(8), dp(5), dp(8)); setOnClickListener { click() } }) }
+            fun action(label: String, click: () -> Unit) {
+                bar.addView(TextView(this).apply {
+                    text = label
+                    textSize = 12f
+                    setTextColor(blue)
+                    gravity = Gravity.CENTER
+                    background = glassSurface(dp(15).toFloat(), false)
+                    setPadding(dp(9), dp(8), dp(9), dp(8))
+                    setOnClickListener { click() }
+                })
+            }
             action("全选") { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() }
             action("反选") { items.forEach { if (!selectedItems.add(it.uri)) selectedItems.remove(it.uri) }; renderPage() }
             if (page == Page.HIDDEN) {
