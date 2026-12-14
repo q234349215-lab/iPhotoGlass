@@ -2243,10 +2243,12 @@ class MainActivity : FragmentActivity() {
                         if (failure == null) {
                             Toast.makeText(this, "已保存编辑后的原始分辨率副本", Toast.LENGTH_SHORT).show()
                             refreshMedia()
-                            dialog.dismiss()
+                            if (dialog.isShowing) dialog.dismiss()
                         } else {
-                            saveButton.isEnabled = true
-                            saveButton.text = "保存编辑副本"
+                            if (dialog.isShowing) {
+                                saveButton.isEnabled = true
+                                saveButton.text = "保存编辑副本"
+                            }
                             Toast.makeText(this, "保存失败：$failure", Toast.LENGTH_LONG).show()
                         }
                     }
