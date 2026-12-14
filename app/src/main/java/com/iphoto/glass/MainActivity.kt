@@ -2960,11 +2960,7 @@ class MainActivity : FragmentActivity() {
         progress.setOnShowListener {
             progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
-        if (onComplete == null) {
-            progress.show()
-            progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-            activeVaultImportProgress = progress
-        }
+        // Keep encryption work silent; the vault grid updates when the operation completes.
         val importGeneration = ++vaultImportGeneration
         mediaExecutor.execute {
             var target: File? = null
@@ -3044,7 +3040,7 @@ class MainActivity : FragmentActivity() {
             runOnUiThread {
                 if (importGeneration != vaultImportGeneration) return@runOnUiThread
                 if (activeVaultImportProgress === progress) activeVaultImportProgress = null
-                val shouldNotify = !isFinishing && !isDestroyed && progress.isShowing
+                val shouldNotify = !isFinishing && !isDestroyed
                 progress.dismiss()
                 if (shouldNotify) {
                     if (failure == null) {
@@ -3052,6 +3048,7 @@ class MainActivity : FragmentActivity() {
                         if (onComplete == null) {
                             if (Build.VERSION.SDK_INT >= 30) {
                                 try {
+                                    target?.let { pendingHideVaultFiles = listOf(it) }
                                     val request = MediaStore.createDeleteRequest(contentResolver, listOf(uri))
                                     startIntentSenderForResult(request.intentSender, 705, null, 0, 0, 0)
                                 } catch (_: Exception) {
