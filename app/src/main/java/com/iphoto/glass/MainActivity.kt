@@ -1308,10 +1308,26 @@ class MainActivity : FragmentActivity() {
             filename.text = current.name
             counter.text = "${index + 1} / ${images.size}"
             photo.animate().cancel()
+            photo.alpha = 1f
             photo.contentDescription = (if (current.isVideo) "视频：" else "照片：") + current.name
             resetTransform()
             strip.adapter?.notifyDataSetChanged()
             strip.scrollToPosition(index)
+        }
+
+        var switchingImage = false
+        fun selectImage(position: Int) {
+            if (position !in images.indices || position == index || switchingImage) return
+            switchingImage = true
+            photo.animate().cancel()
+            photo.animate().alpha(0f).setDuration(85).withEndAction {
+                index = position
+                displayImage()
+                photo.alpha = 0f
+                photo.animate().alpha(1f).setDuration(130).withEndAction {
+                    switchingImage = false
+                }.start()
+            }.start()
         }
 
         strip.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -1336,10 +1352,7 @@ class MainActivity : FragmentActivity() {
                     cornerRadius = dp(7).toFloat()
                     setStroke(if (position == index) dp(2) else dp(1), if (position == index) Color.WHITE else Color.argb(55, 255, 255, 255))
                 }
-                image.setOnClickListener {
-                    index = position
-                    displayImage()
-                }
+                image.setOnClickListener { selectImage(position) }
             }
             override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
                 val image = holder.itemView as ImageView
@@ -1443,8 +1456,8 @@ class MainActivity : FragmentActivity() {
                     val dx = event.x - downX
                     val dy = event.y - downY
                     if (photo.scaleX <= 1.05f && !moved && abs(dx) > dp(58) && abs(dx) > abs(dy)) {
-                        index = (index + if (dx < 0) 1 else -1).coerceIn(0, images.lastIndex)
-                        displayImage()
+                        val nextIndex = (index + if (dx < 0) 1 else -1).coerceIn(0, images.lastIndex)
+                        selectImage(nextIndex)
                     }
                     if (photo.scaleX <= 1.01f) resetTransform()
                 }
@@ -1466,6 +1479,7 @@ class MainActivity : FragmentActivity() {
             photo.contentDescription = null
             photo.translationX = 0f
             photo.translationY = 0f
+            photo.alpha = 1f
             photo.scaleX = 1f
             photo.scaleY = 1f
             Glide.with(photo).clear(photo)
