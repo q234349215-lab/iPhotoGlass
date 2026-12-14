@@ -1161,7 +1161,7 @@ class MainActivity : FragmentActivity() {
                     setOnClickListener {
                         val rates = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
                         val labels = rates.map { if (it == 1.0f) "正常速度" else "${it}×" }.toTypedArray()
-                        val selected = rates.indexOf(playbackSpeed).coerceAtLeast(2)
+                        val selected = rates.indexOfFirst { it == playbackSpeed }.takeIf { it >= 0 } ?: 2
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle("播放速度")
                             .setSingleChoiceItems(labels, selected) { choiceDialog, which ->
