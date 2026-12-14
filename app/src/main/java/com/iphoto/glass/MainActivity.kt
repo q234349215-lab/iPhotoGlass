@@ -3010,6 +3010,8 @@ class MainActivity : FragmentActivity() {
     private fun showVault() {
         content.removeAllViews()
         val generation = ++vaultListGeneration
+        // Thumbnail decryptions must use the vault-operation generation, not the list-render generation.
+        val decryptGeneration = vaultOpenGeneration
         val scroller = ScrollView(this).apply {
             clipToPadding = false
             setPadding(0, 0, 0, dp(86))
@@ -3097,7 +3099,7 @@ class MainActivity : FragmentActivity() {
                         var previewFile: File? = null
                         try {
                             var previewMime = "application/octet-stream"
-                            previewFile = decryptVaultToTemp(file, generation) { previewMime = it }
+                            previewFile = decryptVaultToTemp(file, decryptGeneration) { previewMime = it }
                             val decodedBitmap = decodeVaultThumbnail(previewFile, previewMime)
                             runOnUiThread {
                                 if (decodedBitmap != null && generation == vaultListGeneration &&
