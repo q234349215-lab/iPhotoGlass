@@ -1007,6 +1007,15 @@ class MainActivity : FragmentActivity() {
             { item -> if (selecting) { if (!selectedItems.add(item.uri)) selectedItems.remove(item.uri); renderPage() } else openViewer(item) },
             { item -> if (!selecting) selecting = true; selectedItems.add(item.uri); renderPage() })
         recycler.adapter = adapter
+        recycler.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                val position = parent.getChildAdapterPosition(view)
+                if (position != RecyclerView.NO_POSITION && gridRows[position] is GridRow.Photo) {
+                    val gap = dp(1)
+                    outRect.set(gap, gap, gap, gap)
+                }
+            }
+        })
         val gridScaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             private var accumulatedScale = 1f
             override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
@@ -1078,7 +1087,7 @@ class MainActivity : FragmentActivity() {
                 }
                 return object : RecyclerView.ViewHolder(label) {}
             }
-            val size = (resources.displayMetrics.widthPixels - dp(4)) / columns
+            val size = resources.displayMetrics.widthPixels / columns - dp(2)
             val frame = FrameLayout(this@MainActivity).apply {
                 layoutParams = ViewGroup.LayoutParams(size, size)
                 clipToOutline = true
@@ -1097,7 +1106,7 @@ class MainActivity : FragmentActivity() {
                 is GridRow.Photo -> {
                     val h = holder as PhotoHolder
                     val item = row.item
-                    val cellSize = (resources.displayMetrics.widthPixels - dp(4)) / columns
+                    val cellSize = resources.displayMetrics.widthPixels / columns - dp(2)
                     h.frame.layoutParams = h.frame.layoutParams.apply { width = cellSize; height = cellSize }
                     h.photo.contentDescription = (if (item.isVideo) "视频：" else "照片：") + item.name
                     h.frame.contentDescription = h.photo.contentDescription
