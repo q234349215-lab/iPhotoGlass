@@ -118,7 +118,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val peakRefreshRate = if (Build.VERSION.SDK_INT >= 23) {
-            display?.supportedModes?.maxByOrNull { it.refreshRate }?.refreshRate ?: 0f
+            windowManager.defaultDisplay?.supportedModes?.maxByOrNull { it.refreshRate }?.refreshRate ?: 0f
         } else 0f
         if (peakRefreshRate >= 90f) {
             window.attributes = window.attributes.apply { preferredRefreshRate = peakRefreshRate }
@@ -1261,7 +1261,7 @@ class MainActivity : FragmentActivity() {
         dialog.setOnShowListener {
             dialog.window?.apply {
                 if (Build.VERSION.SDK_INT >= 23) {
-                    val peakRate = display?.supportedModes?.maxByOrNull { it.refreshRate }?.refreshRate ?: 0f
+                    val peakRate = windowManager.defaultDisplay?.supportedModes?.maxByOrNull { it.refreshRate }?.refreshRate ?: 0f
                     if (peakRate >= 90f) attributes = attributes.apply { preferredRefreshRate = peakRate }
                 }
                 setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
