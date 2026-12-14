@@ -99,6 +99,7 @@ class MainActivity : FragmentActivity() {
     private var vaultListGeneration = 0L
     private val selectedVaultFiles = linkedSetOf<File>()
     private var selectingVault = false
+    private var pendingHideVaultFiles = emptyList<File>()
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
     private var returnedFromBackground = false
@@ -2871,7 +2872,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun importToVault(uri: Uri, onComplete: (() -> Unit)? = null) {
+    private fun importToVault(uri: Uri, onComplete: ((File?) -> Unit)? = null) {
         val progress = AlertDialog.Builder(this)
             .setTitle("正在加密导入")
             .setMessage("正在安全写入隐藏相簿，请稍候…")
@@ -2880,9 +2881,11 @@ class MainActivity : FragmentActivity() {
         progress.setOnShowListener {
             progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
-        progress.show()
-        progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        activeVaultImportProgress = progress
+        if (onComplete == null) {
+            progress.show()
+            progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            activeVaultImportProgress = progress
+        }
         val importGeneration = ++vaultImportGeneration
         mediaExecutor.execute {
             var target: File? = null
@@ -2983,7 +2986,7 @@ class MainActivity : FragmentActivity() {
                         Toast.makeText(this, "导入失败：$failure", Toast.LENGTH_LONG).show()
                     }
                 }
-                onComplete?.invoke()
+                onComplete?.invoke(if (failure == null) target else null)
             }
         }
     }
@@ -2991,16 +2994,46 @@ class MainActivity : FragmentActivity() {
     private fun hideSelectedItems(items: List<MediaItem>) {
         val uris = items.filter { selectedItems.contains(it.uri) }.map { it.uri }
         if (uris.isEmpty()) return
-        var completed = 0
+        val encrypted = mutableListOf<Pair<Uri, File>>()
+        var failed = 0
         fun next(index: Int) {
             if (index >= uris.size) {
                 selectedItems.clear()
                 selecting = false
-                Toast.makeText(this, "已完成隐藏：" + completed + "/" + uris.size + " 项", Toast.LENGTH_LONG).show()
+                if (encrypted.isEmpty()) {
+                    Toast.makeText(this, "隐藏失败，原照片未被删除", Toast.LENGTH_LONG).show()
+                    renderPage()
+                    return
+                }
+                val successfulUris = encrypted.map { it.first }
+                val successfulFiles = encrypted.map { it.second }
+                if (Build.VERSION.SDK_INT >= 30) {
+                    try {
+                        pendingHideVaultFiles = successfulFiles
+                        val request = MediaStore.createDeleteRequest(contentResolver, successfulUris)
+                        startIntentSenderForResult(request.intentSender, 705, null, 0, 0, 0)
+                        Toast.makeText(this, "加密保存完成，请在系统确认框中允许移除原图", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        successfulFiles.forEach { it.delete() }
+                        pendingHideVaultFiles = emptyList()
+                        Toast.makeText(this, "系统不允许移除原图，已撤销隐藏副本：" + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    var removed = 0
+                    encrypted.forEach { (uri, file) ->
+                        try {
+                            if (contentResolver.delete(uri, null, null) > 0) removed++ else file.delete()
+                        } catch (_: Exception) { file.delete() }
+                    }
+                    Toast.makeText(this, "已隐藏并移除原图：$removed 项；未获删除权限的项目保留原图", Toast.LENGTH_LONG).show()
+                }
                 renderPage()
                 return
             }
-            importToVault(uris[index]) { completed++; next(index + 1) }
+            importToVault(uris[index]) { vaultFile ->
+                if (vaultFile != null) encrypted.add(uris[index] to vaultFile) else failed++
+                next(index + 1)
+            }
         }
         next(0)
     }
@@ -3123,6 +3156,13 @@ class MainActivity : FragmentActivity() {
                 outRect.set(0, 0, 0, 0)
             }
         })
+        class VaultHolder(
+            val frame: FrameLayout,
+            val photo: ImageView,
+            val check: TextView,
+            val label: TextView
+        ) : RecyclerView.ViewHolder(frame)
+
         val cellAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun getItemCount() = files.size
 
@@ -3162,19 +3202,16 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 frame.addView(mark)
-                return object : RecyclerView.ViewHolder(frame) {
-                    val photo: ImageView = image
-                    val check: TextView = mark
-                    val label: TextView = kind
-                }
+                return VaultHolder(frame, image, mark, kind)
             }
 
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 val file = files[position]
-                val frame = holder.itemView as FrameLayout
-                val photo = (holder as dynamic).photo
-                val check = (holder as dynamic).check
-                val label = (holder as dynamic).label
+                val vaultHolder = holder as VaultHolder
+                val frame = vaultHolder.frame
+                val photo = vaultHolder.photo
+                val check = vaultHolder.check
+                val label = vaultHolder.label
                 val size = grid.width.takeIf { it > 0 }?.div(columns) ?: resources.displayMetrics.widthPixels / columns
                 frame.layoutParams = frame.layoutParams.apply { width = size; height = size }
                 photo.setImageDrawable(null)
@@ -3675,6 +3712,17 @@ class MainActivity : FragmentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == pickRequest && resultCode == RESULT_OK) data?.data?.let { importToVault(it) }
+        if (requestCode == 705) {
+            if (resultCode != RESULT_OK) {
+                // If Android denies the permanent removal, roll back the encrypted copies
+                // so the same originals are not displayed both in Library and Hidden.
+                pendingHideVaultFiles.forEach { it.delete() }
+                Toast.makeText(this, "未获系统删除授权，原照片保留在图库", Toast.LENGTH_LONG).show()
+            }
+            pendingHideVaultFiles = emptyList()
+            refreshMedia()
+            if (page == Page.HIDDEN) showVault()
+        }
         if (requestCode == 702 || requestCode == 703 || requestCode == 704) {
             if (resultCode == RESULT_OK) activeViewerDialog?.dismiss()
             exitSelection()
