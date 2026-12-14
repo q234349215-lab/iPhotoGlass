@@ -1236,6 +1236,20 @@ class MainActivity : FragmentActivity() {
                 frame.addView(speed, FrameLayout.LayoutParams(dp(62), dp(42), Gravity.TOP or Gravity.END).apply {
                     setMargins(0, dp(32), dp(74), 0)
                 })
+                var repeatEnabled = false
+                val repeat = text("循环关", 12f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.argb(145, 35, 35, 40), dp(18).toFloat())
+                    contentDescription = "切换视频循环播放"
+                    setOnClickListener {
+                        repeatEnabled = !repeatEnabled
+                        player.repeatMode = if (repeatEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                        text = if (repeatEnabled) "单曲循环" else "循环关"
+                    }
+                }
+                frame.addView(repeat, FrameLayout.LayoutParams(dp(76), dp(42), Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, dp(82), dp(16), 0)
+                })
                 val dialog = immersiveDialog(frame)
                 activeViewerDialog = dialog
                 close.setOnClickListener { dialog.dismiss() }
@@ -2775,6 +2789,20 @@ class MainActivity : FragmentActivity() {
                         }
                         frame.addView(speed, FrameLayout.LayoutParams(dp(62), dp(42), Gravity.TOP or Gravity.END).apply {
                             setMargins(0, dp(32), dp(16), 0)
+                        })
+                        var repeatEnabled = false
+                        val repeat = text("循环关", 12f, Color.WHITE, true).apply {
+                            gravity = Gravity.CENTER
+                            background = rounded(Color.argb(145, 35, 35, 40), dp(18).toFloat())
+                            contentDescription = "切换隐藏视频循环播放"
+                            setOnClickListener {
+                                repeatEnabled = !repeatEnabled
+                                player.repeatMode = if (repeatEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                                text = if (repeatEnabled) "单曲循环" else "循环关"
+                            }
+                        }
+                        frame.addView(repeat, FrameLayout.LayoutParams(dp(76), dp(42), Gravity.TOP or Gravity.END).apply {
+                            setMargins(0, dp(82), dp(16), 0)
                         })
                         val dialog = immersiveDialog(frame, secure = true)
                         activeVaultDialog = dialog
