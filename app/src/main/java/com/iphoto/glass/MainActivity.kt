@@ -780,13 +780,21 @@ class MainActivity : FragmentActivity() {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(13), dp(11), dp(9), dp(11))
-                background = rounded(Color.rgb(246,246,250), dp(16).toFloat())
+                setPadding(dp(12), dp(10), dp(9), dp(10))
+                background = rounded(Color.WHITE, dp(17).toFloat())
+                elevation = dp(1).toFloat()
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { navigate(target) }
             }
-            tile.addView(text(symbol, 25f, blue, true))
+            val iconPlate = FrameLayout(this).apply {
+                background = rounded(Color.rgb(239, 244, 255), dp(13).toFloat())
+                addView(text(symbol, 23f, blue, true).apply {
+                    gravity = Gravity.CENTER
+                    textAlignment = View.TEXT_ALIGNMENT_CENTER
+                }, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+            }
+            tile.addView(iconPlate, LinearLayout.LayoutParams(dp(44), dp(44)))
             val labels = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -794,7 +802,7 @@ class MainActivity : FragmentActivity() {
             labels.addView(text(label, 14f, ink, true))
             labels.addView(text("$count 项", 11f, muted).apply { setPadding(0, dp(3), 0, 0) })
             tile.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(9) })
-            tile.addView(text("›", 22f, muted))
+            tile.addView(text("›", 22f, Color.rgb(174, 174, 180)))
             val params = GridLayout.LayoutParams().apply {
                 width = 0; height = dp(70)
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
