@@ -132,44 +132,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        // Re-apply immersive layout after Android changes display metrics. The Dialog
-        // and its ExoPlayer remain alive, so rotation does not restart playback.
-        listOf(activeViewerDialog, activeVaultDialog).forEach { dialog ->
-            dialog?.window?.let { window ->
-                window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                applyImmersiveFlags(window)
-                window.decorView.post {
-                    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    applyImmersiveFlags(window)
-                    window.decorView.requestLayout()
-                }
-            }
-        }
-        navGlassDialog?.window?.let { navWindow ->
-            val navWidth = (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(240))
-            navWindow.setLayout(navWidth, dp(84))
-            navWindow.attributes = navWindow.attributes.apply { y = dp(10) }
-            navWindow.decorView.requestLayout()
-        }
-        val widthDp = resources.configuration.screenWidthDp.coerceAtLeast(1)
-        columns = when {
-            resources.configuration.smallestScreenWidthDp >= 600 ->
-                (widthDp / 180).coerceIn(4, 7)
-            newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ->
-                (widthDp / 150).coerceIn(4, 7)
-            else -> 3
-        }
-        // Rebuild only the gallery surface. A live photo/video viewer keeps its
-        // own window and playback state while Android relays the new dimensions.
-        if (activeViewerDialog?.isShowing != true &&
-            activeVaultDialog?.isShowing != true &&
-            page != Page.HIDDEN && !isFinishing && !isDestroyed) {
-            renderPage()
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         if (returnedFromBackground) {
