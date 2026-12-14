@@ -2039,11 +2039,25 @@ class MainActivity : FragmentActivity() {
                 postConcat(android.graphics.ColorMatrix().apply { setSaturation(saturationPercent / 100f) })
             }
         }
-        compareButton.setOnClickListener {
-            showingOriginal = !showingOriginal
-            image.colorFilter = if (showingOriginal) null else android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
-            cropOverlay.visibility = if (showingOriginal) View.INVISIBLE else View.VISIBLE
-            compareButton.text = if (showingOriginal) "返回编辑效果" else "查看原图"
+        compareButton.text = "按住查看原图"
+        compareButton.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    showingOriginal = true
+                    image.colorFilter = null
+                    cropOverlay.visibility = View.INVISIBLE
+                    compareButton.alpha = 0.72f
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    showingOriginal = false
+                    image.colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
+                    cropOverlay.visibility = View.VISIBLE
+                    compareButton.alpha = 1f
+                    true
+                }
+                else -> true
+            }
         }
         fun updatePreview() {
             brightnessLabel.text = "亮度：${brightness}"
@@ -2145,7 +2159,7 @@ class MainActivity : FragmentActivity() {
             contrastBar.progress = 100
             saturationBar.progress = 100
             showingOriginal = false
-            compareButton.text = "查看原图"
+            compareButton.text = "按住查看原图"
             cropOverlay.visibility = View.VISIBLE
             updatePreview()
             recordEdit()
