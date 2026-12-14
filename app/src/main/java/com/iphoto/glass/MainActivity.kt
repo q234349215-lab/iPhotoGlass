@@ -1970,7 +1970,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
-        controls.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+        editor.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(8))
