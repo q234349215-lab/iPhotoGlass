@@ -117,19 +117,31 @@ class MainActivity : FragmentActivity() {
         if (hasMediaPermission()) refreshMedia() else requestMediaPermission()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            listOf(activeViewerDialog, activeVaultDialog).forEach { dialog ->
+                dialog?.window?.let { window ->
+                    applyImmersiveFlags(window)
+                    window.decorView.post { applyImmersiveFlags(window) }
+                }
+            }
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Keep the active full-screen media viewer alive during rotation instead of
-        // allowing Activity recreation to tear down its Dialog/ExoPlayer surface.
+        // Re-apply immersive layout after Android changes display metrics. The Dialog
+        // and its ExoPlayer remain alive, so rotation does not restart playback.
         listOf(activeViewerDialog, activeVaultDialog).forEach { dialog ->
             dialog?.window?.let { window ->
                 window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                window.decorView.systemUiVisibility = (
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    )
-                window.decorView.requestLayout()
+                applyImmersiveFlags(window)
+                window.decorView.post {
+                    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    applyImmersiveFlags(window)
+                    window.decorView.requestLayout()
+                }
             }
         }
         navGlassDialog?.window?.decorView?.requestLayout()
@@ -1088,6 +1100,14 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun applyImmersiveFlags(window: android.view.Window) {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+    }
+
     private fun immersiveDialog(contentView: View, secure: Boolean = false): android.app.Dialog {
         val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dialog.setContentView(contentView)
@@ -1098,11 +1118,8 @@ class MainActivity : FragmentActivity() {
                 statusBarColor = Color.BLACK
                 navigationBarColor = Color.BLACK
                 if (secure) addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-                decorView.systemUiVisibility = (
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                )
+                applyImmersiveFlags(this)
+                decorView.post { applyImmersiveFlags(this) }
             }
         }
         dialog.show()
