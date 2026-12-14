@@ -1266,6 +1266,12 @@ class MainActivity : FragmentActivity() {
                 frame.addView(previewCard, FrameLayout.LayoutParams(dp(152), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                     bottomMargin = dp(104)
                 })
+                var currentPreviewBitmap: Bitmap? = null
+                fun clearScrubPreview() {
+                    previewImage.setImageDrawable(null)
+                    currentPreviewBitmap?.let { if (!it.isRecycled) it.recycle() }
+                    currentPreviewBitmap = null
+                }
                 val previewActive = AtomicBoolean(false)
                 val previewGeneration = AtomicLong(0L)
                 val latestPreviewPosition = AtomicLong(0L)
@@ -1307,7 +1313,10 @@ class MainActivity : FragmentActivity() {
                                     if (bitmap != null) {
                                         runOnUiThread {
                                             if (previewActive.get() && previewGeneration.get() == generation && !isFinishing && !isDestroyed) {
+                                                val previousBitmap = currentPreviewBitmap
+                                                currentPreviewBitmap = bitmap
                                                 previewImage.setImageBitmap(bitmap)
+                                                if (previousBitmap != null && previousBitmap !== bitmap && !previousBitmap.isRecycled) previousBitmap.recycle()
                                             } else {
                                                 bitmap.recycle()
                                             }
@@ -1332,7 +1341,7 @@ class MainActivity : FragmentActivity() {
                         previewActive.set(false)
                         previewGeneration.incrementAndGet()
                         previewCard.visibility = View.GONE
-                        previewImage.setImageDrawable(null)
+                        clearScrubPreview()
                     }
                 })
 
@@ -1485,7 +1494,7 @@ class MainActivity : FragmentActivity() {
                     previewActive.set(false)
                     previewGeneration.incrementAndGet()
                     previewExecutor.shutdownNow()
-                    previewImage.setImageDrawable(null)
+                    clearScrubPreview()
                     playerView.player = null
                     player.release()
                 }
