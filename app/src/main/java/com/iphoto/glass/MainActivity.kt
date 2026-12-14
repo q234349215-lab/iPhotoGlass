@@ -1029,8 +1029,7 @@ class MainActivity : FragmentActivity() {
             override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
                 val position = parent.getChildAdapterPosition(view)
                 if (position != RecyclerView.NO_POSITION && gridRows[position] is GridRow.Photo) {
-                    val gap = dp(1)
-                    outRect.set(gap, gap, gap, gap)
+                    outRect.set(0, 0, 0, 0)
                 }
             }
         })
@@ -1040,48 +1039,20 @@ class MainActivity : FragmentActivity() {
             override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
                 accumulatedScale = 1f
                 startColumns = columns
-                recycler.animate().cancel()
-                lastAppliedColumns = columns
                 return true
             }
-            private var lastAppliedColumns = columns
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.55f, 1.8f)
-                val nextColumns = Math.round(startColumns / accumulatedScale).toInt().coerceIn(2, 7)
-                if (nextColumns != lastAppliedColumns) {
-                    lastAppliedColumns = nextColumns
-                    columns = nextColumns
-                    gridLayout.spanCount = nextColumns
-                    val cellSize = resources.displayMetrics.widthPixels / nextColumns - dp(2)
-                    for (index in 0 until recycler.childCount) {
-                        val child = recycler.getChildAt(index)
-                        if (child is FrameLayout && recycler.getChildAdapterPosition(child) != RecyclerView.NO_POSITION) {
-                            child.layoutParams = child.layoutParams.apply { width = cellSize; height = cellSize }
-                        }
-                    }
-                    recycler.requestLayout()
-                }
-                // Scale each visible tile around the two-finger focal point. This keeps
-                // the gesture continuous without scaling the RecyclerView's composited layer.
-                val tileScale = (accumulatedScale * nextColumns.toFloat() / startColumns.toFloat()).coerceIn(0.72f, 1.35f)
-                for (index in 0 until recycler.childCount) {
-                    val child = recycler.getChildAt(index)
-                    if (child is FrameLayout && recycler.getChildAdapterPosition(child) != RecyclerView.NO_POSITION) {
-                        child.pivotX = (detector.focusX - child.left).coerceIn(0f, child.width.toFloat())
-                        child.pivotY = (detector.focusY - child.top).coerceIn(0f, child.height.toFloat())
-                        child.scaleX = tileScale
-                        child.scaleY = tileScale
-                    }
-                }
+                // Keep the current grid geometry stable while fingers move. Reflowing
+                // GridLayoutManager on every scale callback causes flashing and uneven gaps.
+                accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.42f, 2.2f)
                 return true
             }
             override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
-                for (index in 0 until recycler.childCount) {
-                    val child = recycler.getChildAt(index)
-                    if (child is FrameLayout) {
-                        child.animate().scaleX(1f).scaleY(1f).setDuration(170L)
-                            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-                    }
+                val targetColumns = Math.round(startColumns / accumulatedScale).toInt().coerceIn(2, 7)
+                if (targetColumns != columns) {
+                    columns = targetColumns
+                    gridLayout.spanCount = targetColumns
+                    recycler.requestLayout()
                 }
             }
         })
@@ -1195,10 +1166,20 @@ class MainActivity : FragmentActivity() {
                         }
                         h.frame.addView(badge)
                     }
-                    if (selected(item)) {
-                        val mark = text("✓", 14f, Color.WHITE, true).apply {
-                            tag = "selected_badge"; gravity = Gravity.CENTER; background = rounded(blue, dp(20).toFloat())
-                            layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(6), dp(6), 0) }
+                    if (selecting) {
+                        val isChecked = selected(item)
+                        val mark = text(if (isChecked) "✓" else "", 14f, Color.WHITE, true).apply {
+                            tag = "selected_badge"
+                            gravity = Gravity.CENTER
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                shape = android.graphics.drawable.GradientDrawable.OVAL
+                                setColor(if (isChecked) blue else Color.argb(150, 25, 25, 28))
+                                setStroke(dp(1.5f), if (isChecked) Color.WHITE else Color.argb(235, 255, 255, 255))
+                            }
+                            elevation = dp(3).toFloat()
+                            layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply {
+                                setMargins(0, dp(7), dp(7), 0)
+                            }
                         }
                         h.frame.addView(mark)
                     }
