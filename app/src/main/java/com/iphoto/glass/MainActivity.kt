@@ -1434,6 +1434,14 @@ class MainActivity : FragmentActivity() {
                 frame.addView(repeat, FrameLayout.LayoutParams(dp(76), dp(42), Gravity.TOP or Gravity.END).apply {
                     setMargins(0, dp(82), dp(16), 0)
                 })
+                // Keep only the close affordance visible at rest. The auxiliary
+                // controls follow the native player controller's auto-hide state.
+                playerView.setControllerVisibilityListener { visibility ->
+                    val controlsVisible = visibility == View.VISIBLE
+                    more.visibility = if (controlsVisible) View.VISIBLE else View.GONE
+                    speed.visibility = if (controlsVisible) View.VISIBLE else View.GONE
+                    repeat.visibility = if (controlsVisible) View.VISIBLE else View.GONE
+                }
                 val dialog = immersiveDialog(frame)
                 activeViewerDialog = dialog
                 close.setOnClickListener { dialog.dismiss() }
