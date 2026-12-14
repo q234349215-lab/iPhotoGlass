@@ -284,9 +284,8 @@ class MainActivity : FragmentActivity() {
         }
         navItems.clear()
         listOf(
-            Triple(R.drawable.ic_tab_photos, "照片", Page.PHOTOS),
-            Triple(R.drawable.ic_tab_albums, "相簿", Page.ALBUMS),
-            Triple(R.drawable.ic_tab_foryou, "为你推荐", Page.FAVORITES),
+            Triple(R.drawable.ic_tab_photos, "图库", Page.PHOTOS),
+            Triple(R.drawable.ic_tab_albums, "精选集", Page.ALBUMS),
             Triple(R.drawable.ic_tab_search, "搜索", Page.SEARCH)
         ).forEach { (icon, label, target) ->
             val active = target == page
