@@ -117,6 +117,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val peakRefreshRate = if (Build.VERSION.SDK_INT >= 23) {
+            display?.supportedModes?.maxByOrNull { it.refreshRate }?.refreshRate ?: 0f
+        } else 0f
+        if (peakRefreshRate >= 90f) {
+            window.attributes = window.attributes.apply { preferredRefreshRate = peakRefreshRate }
+        }
         cleanupSensitiveTempFiles()
         buildShell()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -1293,8 +1299,53 @@ class MainActivity : FragmentActivity() {
                 }
                 val frame = FrameLayout(this).apply {
                     setBackgroundColor(Color.BLACK)
-                    addView(playerView, FrameLayout.LayoutParams(-1, -1))
+                    addView(playerView, FrameLayout.LayoutParams(-1, -1).apply {
+                        topMargin = dp(88)
+                        bottomMargin = dp(148)
+                    })
                 }
+                val videoTitle = text(item.name, 14f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                }
+                frame.addView(videoTitle, FrameLayout.LayoutParams(0, dp(42), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                    leftMargin = dp(70); rightMargin = dp(70); topMargin = dp(25)
+                })
+                val videoDate = text(SimpleDateFormat("yyyy年M月d日  HH:mm", Locale.CHINA).format(Date(item.date * 1000L)), 11f, Color.argb(225,255,255,255)).apply {
+                    gravity = Gravity.CENTER
+                }
+                frame.addView(videoDate, FrameLayout.LayoutParams(-1, dp(20), Gravity.TOP).apply { topMargin = dp(65) })
+                val videoFooter = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    background = glassSurface(dp(26).toFloat(), false)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                }
+                listOf("分享", "收藏", "信息", "编辑", "更多").forEach { label ->
+                    videoFooter.addView(text(label, 12f, Color.WHITE, true).apply {
+                        gravity = Gravity.CENTER
+                        setOnClickListener {
+                            when (label) {
+                                "分享" -> {
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = contentResolver.getType(item.uri) ?: "video/*"
+                                        putExtra(Intent.EXTRA_STREAM, item.uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    startActivity(Intent.createChooser(share, "分享视频"))
+                                }
+                                "收藏" -> toggleFavorite(item)
+                                "信息" -> showItemInfo(item)
+                                "编辑" -> editPhoto(item)
+                                else -> itemActions(item)
+                            }
+                        }
+                    }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                }
+                frame.addView(videoFooter, FrameLayout.LayoutParams(-1, dp(58), Gravity.BOTTOM).apply {
+                    leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(12)
+                })
                 val gestureIndicator = text("", 17f, Color.WHITE, true).apply {
                     gravity = Gravity.CENTER
                     background = rounded(Color.argb(185, 25, 25, 30), dp(28).toFloat())
@@ -1549,6 +1600,10 @@ class MainActivity : FragmentActivity() {
                 ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
                     val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
                     (previewCard.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = bars.bottom + dp(104); previewCard.layoutParams = it }
+                    (playerView.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(88); it.bottomMargin = bars.bottom + dp(148); playerView.layoutParams = it }
+                    (videoTitle.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); videoTitle.layoutParams = it }
+                    (videoDate.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(54); videoDate.layoutParams = it }
+                    (videoFooter.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = bars.bottom + dp(12); videoFooter.layoutParams = it }
                     (close.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); close.layoutParams = it }
                     (more.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); more.layoutParams = it }
                     (speed.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(16); speed.layoutParams = it }
