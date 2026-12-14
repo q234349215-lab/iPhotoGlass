@@ -2697,15 +2697,16 @@ class MainActivity : FragmentActivity() {
                     val typeLabel = labels[file] ?: "加密文件"
                     val sizeLabel = android.text.format.Formatter.formatShortFileSize(this, file.length())
                     val dateLabel = SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.getDefault()).format(Date(file.lastModified()))
-                    val row = TextView(this).apply {
-                        text = "🔒  $typeLabel\\n$dateLabel  ·  $sizeLabel\\n已加密保存"
-                        textSize = 14f; setTextColor(ink); setPadding(dp(16), dp(14), dp(16), dp(14))
-                        background = rounded(Color.WHITE, dp(14).toFloat())
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(10), dp(9), dp(12), dp(9))
+                        background = rounded(Color.WHITE, dp(16).toFloat())
                         setOnClickListener { viewVaultFile(file) }
                         setOnLongClickListener {
                             AlertDialog.Builder(this@MainActivity)
                                 .setTitle("管理加密项目")
-                                .setMessage("$typeLabel\\n大小：$sizeLabel\\n添加时间：$dateLabel\\n\\n删除后无法从隐藏相簿恢复。")
+                                .setMessage("$typeLabel\\n大小：$sizeLabel\\n添加时间：$dateLabel")
                                 .setNegativeButton("取消", null)
                                 .setPositiveButton("永久删除") { _, _ ->
                                     if (file.delete()) Toast.makeText(this@MainActivity, "已删除", Toast.LENGTH_SHORT).show()
@@ -2715,7 +2716,47 @@ class MainActivity : FragmentActivity() {
                             true
                         }
                     }
+                    val thumbnail = ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setBackgroundColor(Color.rgb(232, 234, 238))
+                        contentDescription = "$typeLabel 缩略图"
+                    }
+                    row.addView(thumbnail, LinearLayout.LayoutParams(dp(76), dp(76)))
+                    val details = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), 0, 0, 0)
+                    }
+                    details.addView(text("🔒  $typeLabel", 14f, ink, true))
+                    details.addView(text("$dateLabel\\n$sizeLabel · 已加密保存", 12f, muted).apply { setPadding(0, dp(5), 0, 0) })
+                    row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                     list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(4)) })
+                    // Decrypt only to an app-private temporary file, decode a small bitmap,
+                    // then erase the plaintext file immediately. The vault itself stays encrypted.
+                    mediaExecutor.execute {
+                        var previewFile: File? = null
+                        try {
+                            previewFile = decryptVaultToTemp(file, generation) { }
+                            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(previewFile.absolutePath, options)
+                            options.inSampleSize = if (options.outWidth > 0 && options.outHeight > 0) {
+                                var sample = 1
+                                while (options.outWidth / sample > 240 || options.outHeight / sample > 240) sample *= 2
+                                sample
+                            } else 1
+                            options.inJustDecodeBounds = false
+                            val bitmap = BitmapFactory.decodeFile(previewFile.absolutePath, options)
+                            runOnUiThread {
+                                if (bitmap != null && generation == vaultListGeneration &&
+                                    page == Page.HIDDEN && !isFinishing && !isDestroyed && thumbnail.parent != null) {
+                                    thumbnail.setImageBitmap(bitmap)
+                                } else bitmap?.recycle()
+                            }
+                        } catch (_: Exception) {
+                            // Keep the neutral placeholder for unsupported or damaged media.
+                        } finally {
+                            previewFile?.delete()
+                        }
+                    }
                 }
             }
         }
