@@ -68,7 +68,9 @@ class MainActivity : FragmentActivity() {
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
     private lateinit var selectButton: TextView
+    private lateinit var sortButton: TextView
     private lateinit var search: EditText
+    private val mediaSortOrder: String get() = prefs.getString("media_sort_order", "newest") ?: "newest"
     private val prefs by lazy { getSharedPreferences("iphoto_prefs", MODE_PRIVATE) }
     private val blue = Color.rgb(0, 122, 255)
     private val ink = Color.rgb(28, 28, 30)
@@ -235,6 +237,12 @@ class MainActivity : FragmentActivity() {
                 renderPage()
             }
         }
+        sortButton = text("排序", 14f, blue, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(8), dp(8))
+            setOnClickListener { showSortOptions() }
+        }
+        titleRow.addView(sortButton)
         titleRow.addView(selectButton)
         header.addView(titleRow)
         header.addView(subtitle)
@@ -516,14 +524,17 @@ class MainActivity : FragmentActivity() {
             Page.RECENTLY_DELETED -> "${recentlyDeletedItems.size} 个项目 · 系统回收站"
         }
         search.visibility = if (page == Page.SEARCH) View.VISIBLE else View.GONE
-        selectButton.visibility = if (page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH || page == Page.ALBUM_DETAIL || page == Page.RECENTLY_DELETED) View.VISIBLE else View.GONE
+        val supportsGridSort = page == Page.PHOTOS || page == Page.FAVORITES || page == Page.SEARCH || page == Page.ALBUM_DETAIL || page == Page.RECENTLY_DELETED || page == Page.VIDEOS || page == Page.SCREENSHOTS
+        selectButton.visibility = if (supportsGridSort && page != Page.VIDEOS && page != Page.SCREENSHOTS) View.VISIBLE else View.GONE
+        sortButton.visibility = if (supportsGridSort) View.VISIBLE else View.GONE
+        sortButton.text = when (mediaSortOrder) { "oldest" -> "最早"; "name" -> "名称"; else -> "最新" }
         title.setOnClickListener { if (page == Page.ALBUM_DETAIL) navigate(Page.ALBUMS) }
         selectButton.text = if (selecting) "完成" else "选择"
         when (page) {
             Page.ALBUMS -> showAlbums()
-            Page.ALBUM_DETAIL -> showGrid(selectedAlbumItems)
+            Page.ALBUM_DETAIL -> showGrid(sortMedia(selectedAlbumItems))
             Page.HIDDEN -> showVault()
-            Page.RECENTLY_DELETED -> showGrid(recentlyDeletedItems)
+            Page.RECENTLY_DELETED -> showGrid(sortMedia(recentlyDeletedItems))
             else -> {
                 val filtered = when (page) {
                     Page.FAVORITES -> allItems.filter { isFavorite(it.uri) }
@@ -537,9 +548,27 @@ class MainActivity : FragmentActivity() {
                     Page.SEARCH -> allItems.filter { matchesSearchQuery(it, queryText) }
                     else -> allItems
                 }
-                showGrid(filtered)
+                showGrid(sortMedia(filtered))
             }
         }
+    }
+
+    private fun sortMedia(items: List<MediaItem>): List<MediaItem> = when (mediaSortOrder) {
+        "oldest" -> items.sortedWith(compareBy<MediaItem> { it.date }.thenBy { it.name.lowercase(Locale.ROOT) })
+        "name" -> items.sortedBy { it.name.lowercase(Locale.ROOT) }
+        else -> items.sortedWith(compareByDescending<MediaItem> { it.date }.thenBy { it.name.lowercase(Locale.ROOT) })
+    }
+
+    private fun showSortOptions() {
+        val options = arrayOf("最新添加", "最早添加", "名称（A–Z）")
+        val values = arrayOf("newest", "oldest", "name")
+        val selected = values.indexOf(mediaSortOrder).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("排列方式")
+            .setSingleChoiceItems(options, selected) { dialog, which ->
+                prefs.edit().putString("media_sort_order", values[which]).apply()
+                dialog.dismiss()
+                renderPage()
+            }.setNegativeButton("取消", null).show()
     }
 
     private fun matchesSearchQuery(item: MediaItem, rawQuery: String): Boolean {
