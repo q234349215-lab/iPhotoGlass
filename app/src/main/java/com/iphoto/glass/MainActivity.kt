@@ -2708,6 +2708,7 @@ class MainActivity : FragmentActivity() {
                                 .setTitle("管理加密项目")
                                 .setMessage("$typeLabel\\n大小：$sizeLabel\\n添加时间：$dateLabel")
                                 .setNegativeButton("取消", null)
+                                .setNeutralButton("恢复到相册") { _, _ -> restoreVaultFile(file) }
                                 .setPositiveButton("永久删除") { _, _ ->
                                     if (file.delete()) Toast.makeText(this@MainActivity, "已删除", Toast.LENGTH_SHORT).show()
                                     else Toast.makeText(this@MainActivity, "删除失败，请重试", Toast.LENGTH_SHORT).show()
@@ -2758,6 +2759,60 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun restoreVaultFile(file: File) {
+        if (!file.exists() || !VaultStoragePolicy.isEncryptedVaultFile(file)) {
+            Toast.makeText(this, "隐藏项目不存在或格式无效", Toast.LENGTH_SHORT).show()
+            showVault()
+            return
+        }
+        val generation = ++vaultOpenGeneration
+        Toast.makeText(this, "正在解密并恢复到系统相册…", Toast.LENGTH_SHORT).show()
+        mediaExecutor.execute {
+            var temp: File? = null
+            var inserted: Uri? = null
+            try {
+                var mime = "application/octet-stream"
+                temp = decryptVaultToTemp(file, generation) { detected -> mime = detected }
+                val isVideo = mime.startsWith("video/")
+                val collection = if (isVideo) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: if (isVideo) "mp4" else "jpg"
+                val values = android.content.ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "Restored_${System.currentTimeMillis()}.$extension")
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, if (isVideo) "Movies/iPhotoGlass" else "Pictures/iPhotoGlass")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                }
+                inserted = contentResolver.insert(collection, values) ?: throw java.io.IOException("无法创建相册项目")
+                contentResolver.openOutputStream(inserted!!, "w")?.use { output ->
+                    temp.inputStream().buffered().use { input -> input.copyTo(output) }
+                } ?: throw java.io.IOException("无法写入恢复文件")
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val publish = android.content.ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                    contentResolver.update(inserted!!, publish, null, null)
+                }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "已恢复到系统相册", Toast.LENGTH_LONG).show()
+                        refreshMedia()
+                        showVault()
+                    }
+                }
+            } catch (e: Exception) {
+                inserted?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "恢复失败：${e.message ?: "文件无法读取"}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } finally {
+                temp?.delete()
             }
         }
     }
