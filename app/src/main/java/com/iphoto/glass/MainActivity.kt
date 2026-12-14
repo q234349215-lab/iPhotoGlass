@@ -2066,11 +2066,11 @@ class MainActivity : FragmentActivity() {
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> moved = true
                 MotionEvent.ACTION_MOVE -> {
-                    if (!scaleDetector.isInProgress && photo.scaleX > 1.01f && event.pointerCount == 1) {
+                    if (!scaleDetector.isInProgress && photoZoom > 1.01f && event.pointerCount == 1) {
                         val dx = event.x - lastX
                         val dy = event.y - lastY
-                        photo.translationX += dx
-                        photo.translationY += dy
+                        photoPanX += dx
+                        photoPanY += dy
                         clampPhotoPan()
                         moved = moved || abs(event.x - downX) > dp(5) || abs(event.y - downY) > dp(5)
                     }
@@ -2085,7 +2085,7 @@ class MainActivity : FragmentActivity() {
                     }
                     if (photoZoom <= 1.01f) resetTransform()
                 }
-                MotionEvent.ACTION_CANCEL -> if (photo.scaleX <= 1.01f) resetTransform()
+                MotionEvent.ACTION_CANCEL -> if (photoZoom <= 1.01f) resetTransform()
             }
             true
         }
