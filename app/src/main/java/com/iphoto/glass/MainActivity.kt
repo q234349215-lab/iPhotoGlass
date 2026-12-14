@@ -1608,7 +1608,7 @@ class MainActivity : FragmentActivity() {
         }
         val overlay = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(photo, FrameLayout.LayoutParams(-1, -1))
+            addView(photo, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88); bottomMargin = dp(158) })
         }
         val topScrim = View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
@@ -1626,6 +1626,8 @@ class MainActivity : FragmentActivity() {
         overlay.addView(filename, FrameLayout.LayoutParams(0, dp(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             leftMargin = dp(76); rightMargin = dp(76); topMargin = dp(25)
         })
+        val dateInfo = text("", 11f, Color.argb(220, 255, 255, 255)).apply { gravity = Gravity.CENTER; maxLines = 1 }
+        overlay.addView(dateInfo, FrameLayout.LayoutParams(-1, dp(20), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(67) })
         val close = text("×", 32f, Color.WHITE).apply {
             gravity = Gravity.CENTER
             background = rounded(Color.argb(125, 55, 55, 60), dp(25).toFloat())
@@ -1718,6 +1720,7 @@ class MainActivity : FragmentActivity() {
                 .error(android.graphics.drawable.ColorDrawable(Color.BLACK))
                 .into(photo)
             filename.text = current.name
+            dateInfo.text = SimpleDateFormat("yyyy年M月d日  HH:mm", Locale.CHINA).format(Date(current.date * 1000L))
             counter.text = "${index + 1} / ${images.size}"
             photo.animate().cancel()
             photo.alpha = 1f
@@ -1731,15 +1734,19 @@ class MainActivity : FragmentActivity() {
         fun selectImage(position: Int) {
             if (position !in images.indices || position == index || switchingImage) return
             switchingImage = true
+            val direction = if (position > index) 1f else -1f
             photo.animate().cancel()
-            photo.animate().alpha(0f).setDuration(85).withEndAction {
-                index = position
-                displayImage()
-                photo.alpha = 0f
-                photo.animate().alpha(1f).setDuration(130).withEndAction {
-                    switchingImage = false
+            photo.animate().translationX(-direction * photo.width * 0.32f)
+                .scaleX(0.94f).scaleY(0.94f).alpha(0.72f).setDuration(115)
+                .withEndAction {
+                    index = position
+                    displayImage()
+                    photo.translationX = direction * photo.width * 0.32f
+                    photo.scaleX = 0.94f; photo.scaleY = 0.94f; photo.alpha = 0.72f
+                    photo.animate().translationX(0f).scaleX(1f).scaleY(1f).alpha(1f)
+                        .setDuration(210).setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
+                        .withEndAction { switchingImage = false }.start()
                 }.start()
-            }.start()
         }
 
         strip.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -1820,13 +1827,16 @@ class MainActivity : FragmentActivity() {
             val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
             (close.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); close.layoutParams = it }
             (more.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); more.layoutParams = it }
+            (filename.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); filename.layoutParams = it }
+            (dateInfo.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(54); dateInfo.layoutParams = it }
+            (photo.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(88); photo.layoutParams = it }
             (bottomPanel.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = bars.bottom; bottomPanel.layoutParams = it }
             insets
         }
         close.setOnClickListener { (overlay.getTag() as? android.app.Dialog)?.dismiss() }
         more.setOnClickListener { itemActions(images[index]) }
         var viewerChromeVisible = true
-        val viewerChrome = listOf(topScrim, filename, close, more, bottomPanel)
+        val viewerChrome = listOf(topScrim, filename, dateInfo, close, more, bottomPanel)
         fun setViewerChromeVisible(visible: Boolean) {
             viewerChromeVisible = visible
             viewerChrome.forEach { control ->
@@ -2985,20 +2995,18 @@ class MainActivity : FragmentActivity() {
                     if (failure == null) {
                         if (page == Page.HIDDEN) showVault()
                         if (onComplete == null) {
-                            val movePrompt = AlertDialog.Builder(this)
-                                .setTitle("已安全保存")
-                                .setMessage("加密副本已保存到隐藏相簿。是否将系统相册中的原件移入最近删除？")
-                                .setNegativeButton("保留原件", null)
                             if (Build.VERSION.SDK_INT >= 30) {
-                                movePrompt.setPositiveButton("移入最近删除") { _, _ ->
-                                    requestTrashState(listOf(uri), true, 702)
+                                try {
+                                    val request = MediaStore.createDeleteRequest(contentResolver, listOf(uri))
+                                    startIntentSenderForResult(request.intentSender, 705, null, 0, 0, 0)
+                                } catch (_: Exception) {
+                                    Toast.makeText(this, "已加密保存；系统未允许自动移除图库原件", Toast.LENGTH_SHORT).show()
                                 }
+                            } else {
+                                try { contentResolver.delete(uri, null, null) } catch (_: Exception) {}
                             }
-                            movePrompt.show()
                         }
-                    } else {
-                        Toast.makeText(this, "导入失败：$failure", Toast.LENGTH_LONG).show()
-                    }
+                    } else Toast.makeText(this, "导入失败：$failure", Toast.LENGTH_LONG).show()
                 }
                 onComplete?.invoke(if (failure == null) target else null)
             }
@@ -3063,11 +3071,12 @@ class MainActivity : FragmentActivity() {
             if (index >= files.size) {
                 selectedVaultFiles.clear()
                 selectingVault = false
-                Toast.makeText(this, "批量恢复完成：" + restored + "/" + files.size + " 项", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "恢复处理完成：" + restored + "/" + files.size + " 项", Toast.LENGTH_SHORT).show()
+                refreshMedia()
                 showVault()
                 return
             }
-            restoreVaultFile(files[index]) { restored++; next(index + 1) }
+            restoreVaultFile(files[index], silent = true) { restored++; next(index + 1) }
         }
         next(0)
     }
@@ -3390,14 +3399,14 @@ class MainActivity : FragmentActivity() {
         return search(false) ?: search(true)
     }
 
-    private fun restoreVaultFile(file: File, onComplete: (() -> Unit)? = null) {
+    private fun restoreVaultFile(file: File, silent: Boolean = false, onComplete: (() -> Unit)? = null) {
         if (!file.exists() || !VaultStoragePolicy.isEncryptedVaultFile(file)) {
             Toast.makeText(this, "隐藏项目不存在或格式无效", Toast.LENGTH_SHORT).show()
             showVault()
             return
         }
         val generation = ++vaultOpenGeneration
-        Toast.makeText(this, "正在解密并恢复到系统相册…", Toast.LENGTH_SHORT).show()
+        if (!silent) Toast.makeText(this, "正在恢复…", Toast.LENGTH_SHORT).show()
         mediaExecutor.execute {
             var temp: File? = null
             var inserted: Uri? = null
@@ -3416,18 +3425,18 @@ class MainActivity : FragmentActivity() {
                                 pendingRestoreVaultFile = file
                                 pendingRestoreCompletion = onComplete
                                 requestTrashState(listOf(existingUri), false, 706)
-                                Toast.makeText(this, "找到此前移入最近删除的原图，正在请求恢复原件", Toast.LENGTH_LONG).show()
+                                if (!silent) Toast.makeText(this, "正在请求恢复原件", Toast.LENGTH_SHORT).show()
                             }
                         }
                     } else {
                         val removedVaultCopy = file.delete()
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
-                                Toast.makeText(this,
-                                    if (removedVaultCopy) "检测到图库已有相同原图，已保留原图并移除重复隐藏副本"
-                                    else "图库已有相同原图，未重复导入", Toast.LENGTH_LONG).show()
-                                refreshMedia()
-                                showVault()
+                                if (!silent) {
+                                    Toast.makeText(this, if (removedVaultCopy) "已恢复" else "图库已有相同原图", Toast.LENGTH_SHORT).show()
+                                    refreshMedia()
+                                    showVault()
+                                }
                                 onComplete?.invoke()
                             }
                         }
@@ -3478,10 +3487,11 @@ class MainActivity : FragmentActivity() {
                 val removedFromVault = file.delete()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        val message = if (removedFromVault) "已恢复到系统相册，并从隐私相册移除" else "已恢复到系统相册，但加密副本未能删除"
-                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                        refreshMedia()
-                        showVault()
+                        if (!silent) {
+                            Toast.makeText(this, if (removedFromVault) "已恢复" else "已恢复，但隐藏副本未能删除", Toast.LENGTH_SHORT).show()
+                            refreshMedia()
+                            showVault()
+                        }
                         onComplete?.invoke()
                     }
                 }
@@ -3489,7 +3499,7 @@ class MainActivity : FragmentActivity() {
                 inserted?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "恢复失败：" + (e.message ?: "文件无法读取"), Toast.LENGTH_LONG).show()
+                        if (!silent) Toast.makeText(this, "恢复失败：" + (e.message ?: "文件无法读取"), Toast.LENGTH_LONG).show()
                         onComplete?.invoke()
                     }
                 }
