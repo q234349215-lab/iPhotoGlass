@@ -1705,6 +1705,15 @@ class MainActivity : FragmentActivity() {
             image.setImageBitmap(bitmap)
             image.scaleType = ImageView.ScaleType.FIT_CENTER
         }
+        var showingOriginal = false
+        val compareButton = Button(this).apply { text = "按住/点击查看原图" }
+        editor.addView(compareButton, LinearLayout.LayoutParams(-1, dp(40)))
+        compareButton.setOnClickListener {
+            showingOriginal = !showingOriginal
+            image.colorFilter = if (showingOriginal) null else android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
+            cropOverlay.visibility = if (showingOriginal) View.INVISIBLE else View.VISIBLE
+            compareButton.text = if (showingOriginal) "返回编辑效果" else "查看原图"
+        }
         val resetButton = Button(this).apply { text = "重置所有调整" }
         editor.addView(resetButton, LinearLayout.LayoutParams(-1, dp(40)))
         val filterButton = Button(this).apply { text = "滤镜：原色" }
@@ -1752,7 +1761,7 @@ class MainActivity : FragmentActivity() {
             brightnessLabel.text = "亮度：${brightness}"
             contrastLabel.text = "对比度：${contrast}%"
             saturationLabel.text = "饱和度：${saturation}%"
-            image.colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
+            image.colorFilter = if (showingOriginal) null else android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
         }
         filterButton.setOnClickListener {
             filterIndex = (filterIndex + 1) % filterNames.size
@@ -1790,6 +1799,9 @@ class MainActivity : FragmentActivity() {
             brightnessBar.progress = 100
             contrastBar.progress = 100
             saturationBar.progress = 100
+            showingOriginal = false
+            compareButton.text = "查看原图"
+            cropOverlay.visibility = View.VISIBLE
             updatePreview()
             Toast.makeText(this, "已重置全部编辑调整", Toast.LENGTH_SHORT).show()
         }
