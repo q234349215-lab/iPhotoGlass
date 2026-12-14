@@ -1269,10 +1269,21 @@ class MainActivity : FragmentActivity() {
                                         Thread.sleep(35)
                                         continue
                                     }
-                                    val bitmap = retriever.getFrameAtTime(
-                                        requested.coerceAtLeast(0L) * 1000L,
-                                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                                    )
+                                    // Decode close to the preview card's actual display size.
+                                    // Full-resolution frames waste memory during rapid timeline scrubbing.
+                                    val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                                        retriever.getScaledFrameAtTime(
+                                            requested.coerceAtLeast(0L) * 1000L,
+                                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                            dp(288),
+                                            dp(162)
+                                        )
+                                    } else {
+                                        retriever.getFrameAtTime(
+                                            requested.coerceAtLeast(0L) * 1000L,
+                                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                                        )
+                                    }
                                     lastPosition = requested
                                     if (bitmap != null) {
                                         runOnUiThread {
