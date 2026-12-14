@@ -789,8 +789,8 @@ class MainActivity : FragmentActivity() {
         val shortcuts = mutableListOf(
             Triple("♡", "个人收藏", Page.FAVORITES) to allItems.count { isFavorite(it.uri) },
             Triple("▶", "视频", Page.VIDEOS) to allItems.count { it.isVideo },
-            Triple("🔒", "隐藏相册", Page.HIDDEN) to (vaultDir().listFiles()?.count(VaultStoragePolicy::isEncryptedVaultFile) ?: 0),
-            Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount()
+            Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount(),
+            Triple("🔒", "隐藏相册", Page.HIDDEN) to (vaultDir().listFiles()?.count(VaultStoragePolicy::isEncryptedVaultFile) ?: 0)
         )
         if (Build.VERSION.SDK_INT >= 30) {
             shortcuts.add(Triple("⌫", "最近删除", Page.RECENTLY_DELETED) to recentlyDeletedItems.size)
