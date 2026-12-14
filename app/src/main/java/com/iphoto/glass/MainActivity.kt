@@ -1686,7 +1686,7 @@ class MainActivity : FragmentActivity() {
 
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 if (!stripScrubbing || dx == 0) return
-                val manager = recyclerView.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return
+                if (recyclerView.layoutManager !is androidx.recyclerview.widget.LinearLayoutManager) return
                 val center = recyclerView.width / 2
                 var nearestPosition = RecyclerView.NO_POSITION
                 var nearestDistance = Int.MAX_VALUE
@@ -1703,6 +1703,7 @@ class MainActivity : FragmentActivity() {
                 if (nearestPosition !in images.indices || nearestPosition == index) return
                 // While the filmstrip is being dragged, update the large image immediately
                 // rather than waiting for a thumbnail tap or an animated page transition.
+                val previousPosition = index
                 index = nearestPosition
                 val current = images[index]
                 Glide.with(photo).load(current.uri).fitCenter().dontAnimate()
@@ -1711,7 +1712,10 @@ class MainActivity : FragmentActivity() {
                 filename.text = current.name
                 counter.text = "${index + 1} / ${images.size}"
                 resetTransform()
-                strip.adapter?.notifyDataSetChanged()
+                // Only refresh the old and new selection borders; rebinding the
+                // entire filmstrip on every scroll frame causes avoidable jank.
+                strip.adapter?.notifyItemChanged(previousPosition)
+                strip.adapter?.notifyItemChanged(nearestPosition)
             }
         })
 
