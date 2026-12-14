@@ -97,6 +97,8 @@ class MainActivity : FragmentActivity() {
     @Volatile private var pinWorkGeneration = 0L
     @Volatile private var vaultImportGeneration = 0L
     private var vaultListGeneration = 0L
+    private val selectedVaultFiles = linkedSetOf<File>()
+    private var selectingVault = false
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
     private var returnedFromBackground = false
@@ -988,7 +990,9 @@ class MainActivity : FragmentActivity() {
             fun action(label: String, click: () -> Unit) { bar.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(blue); gravity = Gravity.CENTER; setPadding(dp(5), dp(8), dp(5), dp(8)); setOnClickListener { click() } }) }
             action("全选") { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() }
             action("反选") { items.forEach { if (!selectedItems.add(it.uri)) selectedItems.remove(it.uri) }; renderPage() }
-            if (page == Page.RECENTLY_DELETED) {
+            if (page == Page.HIDDEN) {
+                action("恢复") { restoreSelectedVaultFiles() }
+            } else if (page == Page.RECENTLY_DELETED) {
                 action("恢复") { restoreSelected() }
                 action("永久删除") { permanentlyDeleteSelected() }
             } else {
@@ -998,6 +1002,7 @@ class MainActivity : FragmentActivity() {
                     action("移出相簿") { removeSelectionFromCustomAlbum() }
                 }
                 action("分享") { shareSelected(items) }
+                action("隐藏") { hideSelectedItems(items) }
                 action("删除") { trashSelected() }
             }
             action("完成") { exitSelection() }
@@ -2872,7 +2877,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun importToVault(uri: Uri) {
+    private fun importToVault(uri: Uri, onComplete: (() -> Unit)? = null) {
         val progress = AlertDialog.Builder(this)
             .setTitle("正在加密导入")
             .setMessage("正在安全写入隐藏相簿，请稍候…")
@@ -2982,8 +2987,43 @@ class MainActivity : FragmentActivity() {
                         Toast.makeText(this, "导入失败：$failure", Toast.LENGTH_LONG).show()
                     }
                 }
+                onComplete?.invoke()
             }
         }
+    }
+
+    private fun hideSelectedItems(items: List<MediaItem>) {
+        val uris = items.filter { selectedItems.contains(it.uri) }.map { it.uri }
+        if (uris.isEmpty()) return
+        var completed = 0
+        fun next(index: Int) {
+            if (index >= uris.size) {
+                selectedItems.clear()
+                selecting = false
+                Toast.makeText(this, "已完成隐藏：" + completed + "/" + uris.size + " 项", Toast.LENGTH_LONG).show()
+                renderPage()
+                return
+            }
+            importToVault(uris[index]) { completed++; next(index + 1) }
+        }
+        next(0)
+    }
+
+    private fun restoreSelectedVaultFiles() {
+        val files = selectedVaultFiles.toList()
+        if (files.isEmpty()) return
+        var restored = 0
+        fun next(index: Int) {
+            if (index >= files.size) {
+                selectedVaultFiles.clear()
+                selectingVault = false
+                Toast.makeText(this, "批量恢复完成：" + restored + "/" + files.size + " 项", Toast.LENGTH_LONG).show()
+                showVault()
+                return
+            }
+            restoreVaultFile(files[index]) { restored++; next(index + 1) }
+        }
+        next(0)
     }
 
     private fun vaultMimeLabel(file: File): String {
@@ -3023,6 +3063,24 @@ class MainActivity : FragmentActivity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroller.addView(list, FrameLayout.LayoutParams(-1, -2))
         content.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (selectingVault) {
+            val selectionBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(4), dp(14), dp(4))
+            }
+            selectionBar.addView(text("已选 " + selectedVaultFiles.size + " 项", 14f, ink, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+            selectionBar.addView(text("全选", 13f, blue, true).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { selectedVaultFiles.clear(); selectedVaultFiles.addAll(files); showVault() }
+            }, LinearLayout.LayoutParams(-2, dp(44)))
+            selectionBar.addView(text("取消", 13f, blue, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), 0, 0, 0)
+                setOnClickListener { selectedVaultFiles.clear(); selectingVault = false; showVault() }
+            }, LinearLayout.LayoutParams(-2, dp(44)))
+            list.addView(selectionBar)
+        }
         val actions = Button(this).apply { text = "＋  导入照片或视频（加密副本）"; setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).addCategory(Intent.CATEGORY_OPENABLE)
             startActivityForResult(intent, pickRequest)
@@ -3036,6 +3094,7 @@ class MainActivity : FragmentActivity() {
             setMargins(dp(16), 0, dp(16), dp(12))
         })
         val files = vaultDir().listFiles()?.filter(VaultStoragePolicy::isEncryptedVaultFile)?.sortedByDescending { it.lastModified() } ?: emptyList()
+        selectedVaultFiles.retainAll(files.toSet())
         subtitle.text = "${files.size} 个已加密项目 · 正在读取项目类型…"
         if (files.isEmpty()) {
             subtitle.text = "0 个已加密项目 · 仅保存在本机"
@@ -3068,8 +3127,20 @@ class MainActivity : FragmentActivity() {
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(dp(10), dp(9), dp(12), dp(9))
                         background = rounded(Color.WHITE, dp(16).toFloat())
-                        setOnClickListener { viewVaultFile(file) }
+                        setOnClickListener {
+                            if (selectingVault) {
+                                if (!selectedVaultFiles.add(file)) selectedVaultFiles.remove(file)
+                                showVault()
+                            } else viewVaultFile(file)
+                        }
                         setOnLongClickListener {
+                            if (!selectingVault) {
+                                selectingVault = true
+                                selectedVaultFiles.clear()
+                                selectedVaultFiles.add(file)
+                                showVault()
+                                return@setOnLongClickListener true
+                            }
                             AlertDialog.Builder(this@MainActivity)
                                 .setTitle("管理加密项目")
                                 .setMessage("$typeLabel\\n大小：$sizeLabel\\n添加时间：$dateLabel")
@@ -3160,7 +3231,7 @@ class MainActivity : FragmentActivity() {
         return BitmapFactory.decodeFile(source.absolutePath, options)
     }
 
-    private fun restoreVaultFile(file: File) {
+    private fun restoreVaultFile(file: File, onComplete: (() -> Unit)? = null) {
         if (!file.exists() || !VaultStoragePolicy.isEncryptedVaultFile(file)) {
             Toast.makeText(this, "隐藏项目不存在或格式无效", Toast.LENGTH_SHORT).show()
             showVault()
@@ -3222,13 +3293,15 @@ class MainActivity : FragmentActivity() {
                         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                         refreshMedia()
                         showVault()
+                        onComplete?.invoke()
                     }
                 }
             } catch (e: Exception) {
                 inserted?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) { } }
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "恢复失败：${e.message ?: "文件无法读取"}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "恢复失败：" + (e.message ?: "文件无法读取"), Toast.LENGTH_LONG).show()
+                        onComplete?.invoke()
                     }
                 }
             } finally {
