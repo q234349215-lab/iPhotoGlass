@@ -3305,6 +3305,45 @@ class MainActivity : FragmentActivity() {
         return BitmapFactory.decodeFile(source.absolutePath, options)
     }
 
+    private fun mediaDigest(uri: Uri): ByteArray? {
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                try {
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count > 0) digest.update(buffer, 0, count)
+                    }
+                } finally {
+                    buffer.fill(0)
+                }
+            } ?: return null
+            digest.digest()
+        } catch (_: Exception) { null }
+    }
+
+    private fun findExistingMediaCopy(source: File, mime: String): Uri? {
+        val collection = if (mime.startsWith("video/")) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val sourceDigest = MessageDigest.getInstance("SHA-256").digest(source.readBytes())
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE)
+        try {
+            contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
+                val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                while (cursor.moveToNext()) {
+                    if (cursor.getLong(sizeIndex) != source.length()) continue
+                    val candidate = Uri.withAppendedPath(collection, cursor.getLong(idIndex).toString())
+                    val candidateDigest = mediaDigest(candidate) ?: continue
+                    if (MessageDigest.isEqual(sourceDigest, candidateDigest)) return candidate
+                }
+            }
+        } catch (_: Exception) { }
+        return null
+    }
+
     private fun restoreVaultFile(file: File, onComplete: (() -> Unit)? = null) {
         if (!file.exists() || !VaultStoragePolicy.isEncryptedVaultFile(file)) {
             Toast.makeText(this, "隐藏项目不存在或格式无效", Toast.LENGTH_SHORT).show()
@@ -3319,6 +3358,24 @@ class MainActivity : FragmentActivity() {
             try {
                 var mime = "application/octet-stream"
                 temp = decryptVaultToTemp(file, generation) { detected -> mime = detected }
+                // Older app builds kept the source in the library when hiding it.
+                // If those bytes are still present, keep the existing MediaStore item
+                // instead of publishing a second identical copy.
+                val existingCopy = findExistingMediaCopy(temp, mime)
+                if (existingCopy != null) {
+                    val removedVaultCopy = file.delete()
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(this,
+                                if (removedVaultCopy) "检测到图库已有相同原图，已保留原图并移除重复隐藏副本"
+                                else "图库已有相同原图，未重复导入", Toast.LENGTH_LONG).show()
+                            refreshMedia()
+                            showVault()
+                            onComplete?.invoke()
+                        }
+                    }
+                    return@execute
+                }
                 val isVideo = mime.startsWith("video/")
                 val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                     else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
