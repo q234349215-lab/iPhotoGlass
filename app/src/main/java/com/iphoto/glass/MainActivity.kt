@@ -1970,34 +1970,38 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
-        editor.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+        controls.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
         val cropButton = Button(this).apply { text = "裁剪比例：原始" }
-        editor.addView(cropButton, LinearLayout.LayoutParams(-1, dp(44)))
+        controls.addView(cropButton, LinearLayout.LayoutParams(-1, dp(44)))
         var showingOriginal = false
         val compareButton = Button(this).apply { text = "按住/点击查看原图" }
-        editor.addView(compareButton, LinearLayout.LayoutParams(-1, dp(40)))
+        controls.addView(compareButton, LinearLayout.LayoutParams(-1, dp(40)))
         val historyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val undoButton = Button(this).apply { text = "撤销"; isEnabled = false }
         val redoButton = Button(this).apply { text = "重做"; isEnabled = false }
         historyRow.addView(undoButton, LinearLayout.LayoutParams(0, dp(40), 1f))
         historyRow.addView(redoButton, LinearLayout.LayoutParams(0, dp(40), 1f))
-        editor.addView(historyRow, LinearLayout.LayoutParams(-1, dp(44)))
+        controls.addView(historyRow, LinearLayout.LayoutParams(-1, dp(44)))
         val resetButton = Button(this).apply { text = "重置所有调整" }
-        editor.addView(resetButton, LinearLayout.LayoutParams(-1, dp(40)))
+        controls.addView(resetButton, LinearLayout.LayoutParams(-1, dp(40)))
         val filterButton = Button(this).apply { text = "滤镜：原色" }
-        editor.addView(filterButton, LinearLayout.LayoutParams(-1, dp(44)))
+        controls.addView(filterButton, LinearLayout.LayoutParams(-1, dp(44)))
         val brightnessLabel = text("亮度：0", 13f, ink, true)
         val brightnessBar = SeekBar(this).apply { max = 200; progress = 100 }
         val contrastLabel = text("对比度：100%", 13f, ink, true)
         val contrastBar = SeekBar(this).apply { max = 200; progress = 100 }
         val saturationLabel = text("饱和度：100%", 13f, ink, true)
         val saturationBar = SeekBar(this).apply { max = 200; progress = 100 }
-        editor.addView(brightnessLabel)
-        editor.addView(brightnessBar, LinearLayout.LayoutParams(-1, dp(36)))
-        editor.addView(contrastLabel)
-        editor.addView(contrastBar, LinearLayout.LayoutParams(-1, dp(36)))
-        editor.addView(saturationLabel)
-        editor.addView(saturationBar, LinearLayout.LayoutParams(-1, dp(36)))
+        controls.addView(brightnessLabel)
+        controls.addView(brightnessBar, LinearLayout.LayoutParams(-1, dp(36)))
+        controls.addView(contrastLabel)
+        controls.addView(contrastBar, LinearLayout.LayoutParams(-1, dp(36)))
+        controls.addView(saturationLabel)
+        controls.addView(saturationBar, LinearLayout.LayoutParams(-1, dp(36)))
         fun colorMatrix(bright: Int, contrastPercent: Int): android.graphics.ColorMatrix {
             val scale = contrastPercent / 100f
             val offset = 128f * (1f - scale) + bright.toFloat()
@@ -2138,6 +2142,12 @@ class MainActivity : FragmentActivity() {
             Toast.makeText(this, "已重置全部编辑调整", Toast.LENGTH_SHORT).show()
         }
 
+        val controlsScroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(controls, ViewGroup.LayoutParams(-1, -2))
+        }
+        editor.addView(controlsScroll, LinearLayout.LayoutParams(-1, dp(250)))
         val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(editor)
             .setNegativeButton("取消", null).setNeutralButton("旋转 90°", null)
             .setPositiveButton("保存编辑副本", null).create()
