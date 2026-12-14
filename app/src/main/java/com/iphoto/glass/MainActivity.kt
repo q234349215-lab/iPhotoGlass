@@ -147,7 +147,12 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-        navGlassDialog?.window?.decorView?.requestLayout()
+        navGlassDialog?.window?.let { navWindow ->
+            val navWidth = (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(240))
+            navWindow.setLayout(navWidth, dp(84))
+            navWindow.attributes = navWindow.attributes.apply { y = dp(10) }
+            navWindow.decorView.requestLayout()
+        }
         val widthDp = resources.configuration.screenWidthDp.coerceAtLeast(1)
         columns = when {
             resources.configuration.smallestScreenWidthDp >= 600 ->
@@ -350,7 +355,11 @@ class MainActivity : FragmentActivity() {
             }
         }
         glassDialog.show()
-        glassDialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(84))
+        glassDialog.window?.let { navWindow ->
+            val navWidth = (resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(240))
+            navWindow.setLayout(navWidth, dp(84))
+            navWindow.attributes = navWindow.attributes.apply { y = dp(10) }
+        }
         navGlassDialog = glassDialog
     }
 
