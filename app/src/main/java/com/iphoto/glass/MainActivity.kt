@@ -1753,15 +1753,6 @@ class MainActivity : FragmentActivity() {
                 postConcat(android.graphics.ColorMatrix().apply { setSaturation(saturationPercent / 100f) })
             }
         }
-        cropButton.setOnClickListener {
-            cropIndex = (cropIndex + 1) % cropRatios.size
-            val (label, ratio) = cropRatios[cropIndex]
-            cropButton.text = "裁剪比例：$label"
-            cropOverlay.setCropRatio(ratio)
-            image.setImageBitmap(bitmap)
-            image.scaleType = ImageView.ScaleType.FIT_CENTER
-            recordEdit()
-        }
         compareButton.setOnClickListener {
             showingOriginal = !showingOriginal
             image.colorFilter = if (showingOriginal) null else android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
@@ -1787,6 +1778,15 @@ class MainActivity : FragmentActivity() {
             if (editHistory.size > 50) editHistory.removeAt(0)
             historyPosition = editHistory.lastIndex
             updateHistoryButtons()
+        }
+        cropButton.setOnClickListener {
+            cropIndex = (cropIndex + 1) % cropRatios.size
+            val (label, ratio) = cropRatios[cropIndex]
+            cropButton.text = "裁剪比例：$label"
+            cropOverlay.setCropRatio(ratio)
+            image.setImageBitmap(bitmap)
+            image.scaleType = ImageView.ScaleType.FIT_CENTER
+            recordEdit()
         }
         fun restoreEdit(state: EditorSnapshot) {
             applyingHistory = true
