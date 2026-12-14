@@ -2284,7 +2284,25 @@ class MainActivity : FragmentActivity() {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
         dialog.show()
-        dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.88f).toInt())
+        dialog.window?.let { window ->
+            window.setLayout(-1, ViewGroup.LayoutParams.WRAP_CONTENT)
+            window.decorView.post {
+                val decor = window.decorView
+                val bars = ViewCompat.getRootWindowInsets(decor)
+                    ?.getInsets(WindowInsetsCompat.Type.systemBars())
+                val safeTop = bars?.top ?: dp(24)
+                val safeBottom = bars?.bottom ?: dp(24)
+                val availableHeight = (resources.displayMetrics.heightPixels - safeTop - safeBottom - dp(24))
+                    .coerceAtLeast(dp(320))
+                val targetHeight = (availableHeight * 0.94f).toInt()
+                val targetWidth = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                    (resources.displayMetrics.widthPixels * 0.94f).toInt()
+                } else {
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                }
+                window.setLayout(targetWidth, targetHeight)
+            }
+        }
     }
     private fun showItemInfo(item: MediaItem) {
         var displayName = item.name.ifBlank { "未命名文件" }
