@@ -1067,7 +1067,7 @@ class MainActivity : FragmentActivity() {
             }
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
                 accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.42f, 2.2f)
-                val nextColumns = (startColumns / accumulatedScale).roundToInt().coerceIn(2, 7)
+                val nextColumns = Math.round(startColumns / accumulatedScale).toInt().coerceIn(2, 7)
                 if (nextColumns != lastAppliedColumns) {
                     lastAppliedColumns = nextColumns
                     columns = nextColumns
