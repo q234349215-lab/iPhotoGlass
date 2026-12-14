@@ -545,7 +545,7 @@ class MainActivity : FragmentActivity() {
         content.removeAllViews()
         title.text = when (page) {
             Page.PHOTOS -> "照片"; Page.ALBUMS -> "相簿"; Page.ALBUM_DETAIL -> "‹  $selectedAlbumName"; Page.SEARCH -> "搜索"
-            Page.HIDDEN -> "已隐藏"; Page.FAVORITES -> "个人收藏"; Page.VIDEOS -> "视频"; Page.SCREENSHOTS -> "屏幕截图"
+            Page.HIDDEN -> "隐藏相册"; Page.FAVORITES -> "个人收藏"; Page.VIDEOS -> "视频"; Page.SCREENSHOTS -> "屏幕截图"
             Page.RECENTLY_DELETED -> "最近删除"
         }
         subtitle.text = when (page) {
@@ -788,8 +788,8 @@ class MainActivity : FragmentActivity() {
         }
         val shortcuts = mutableListOf(
             Triple("♡", "个人收藏", Page.FAVORITES) to allItems.count { isFavorite(it.uri) },
-            Triple("🔒", "已隐藏", Page.HIDDEN) to (vaultDir().listFiles()?.count(VaultStoragePolicy::isEncryptedVaultFile) ?: 0),
             Triple("▶", "视频", Page.VIDEOS) to allItems.count { it.isVideo },
+            Triple("🔒", "隐藏相册", Page.HIDDEN) to (vaultDir().listFiles()?.count(VaultStoragePolicy::isEncryptedVaultFile) ?: 0),
             Triple("▧", "屏幕截图", Page.SCREENSHOTS) to screenshotCount()
         )
         if (Build.VERSION.SDK_INT >= 30) {
