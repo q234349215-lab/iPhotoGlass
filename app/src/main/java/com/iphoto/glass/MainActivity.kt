@@ -260,6 +260,14 @@ class MainActivity : FragmentActivity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         shell.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(shell, FrameLayout.LayoutParams(-1, -1))
+        // Respect the real status-bar inset on edge-to-edge Android 15+ devices.
+        // Keep the header below system icons instead of drawing the title underneath them.
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            header.setPadding(dp(20), topInset + dp(10), dp(20), dp(6))
+            insets
+        }
+        root.requestApplyInsets()
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1184,8 +1192,14 @@ class MainActivity : FragmentActivity() {
                 val playerView = PlayerView(this).apply {
                     useController = true
                     keepScreenOn = true
-                    controllerAutoShow = true
-                    controllerShowTimeoutMs = 3500
+                    controllerAutoShow = false
+                    controllerShowTimeoutMs = 2800
+                    controllerHideOnTouch = false
+                    // Keep the transport simple and uncluttered, closer to a photo-library viewer.
+                    setShowPreviousButton(false)
+                    setShowNextButton(false)
+                    setShowRewindButton(false)
+                    setShowFastForwardButton(false)
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                     setKeepContentOnPlayerReset(true)
                     setShutterBackgroundColor(Color.BLACK)
@@ -1237,8 +1251,10 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / maxMusicVolume
                             }
-                            // Let PlayerView and its controller receive ordinary taps and seek-bar drags.
-                            false
+                            // The video surface owns taps so the gesture detector can reliably
+                            // toggle the controller. The seek bar is a child view and keeps its
+                            // own touch stream for scrubbing.
+                            true
                         }
                         MotionEvent.ACTION_MOVE -> {
                             val dx = event.x - gestureDownX
