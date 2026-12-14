@@ -1054,27 +1054,48 @@ class MainActivity : FragmentActivity() {
         val gridScaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             private var accumulatedScale = 1f
             private var startColumns = columns
+            private var lastAppliedColumns = columns
             override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
                 accumulatedScale = 1f
                 startColumns = columns
+                lastAppliedColumns = columns
+                for (i in 0 until recycler.childCount) {
+                    val cell = recycler.getChildAt(i) as? FrameLayout ?: continue
+                    (cell.getChildAt(0) as? ImageView)?.animate()?.cancel()
+                }
                 return true
             }
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
                 accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.42f, 2.2f)
-                val effectiveColumns = startColumns.toFloat() / accumulatedScale
-                var targetColumns = columns
-                // Hysteresis prevents finger tremor from bouncing between adjacent grid sizes.
-                while (targetColumns > 2 && effectiveColumns < targetColumns - 0.58f) targetColumns--
-                while (targetColumns < 7 && effectiveColumns > targetColumns + 0.58f) targetColumns++
-                if (targetColumns != columns) {
-                    columns = targetColumns
-                    gridLayout.spanCount = targetColumns
-                    // Rebind only the tile bounds. No view-layer scaling, no cross-fade,
-                    // and Glide keeps the decoded thumbnails cached.
+                val nextColumns = (startColumns / accumulatedScale).roundToInt().coerceIn(2, 7)
+                if (nextColumns != lastAppliedColumns) {
+                    lastAppliedColumns = nextColumns
+                    columns = nextColumns
+                    gridLayout.spanCount = nextColumns
                     adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
                     recycler.requestLayout()
                 }
+                // Animate only the bitmap inside each fixed tile; tile boundaries stay flush.
+                val tileScale = (accumulatedScale * nextColumns.toFloat() / startColumns.toFloat()).coerceIn(0.72f, 1.38f)
+                for (i in 0 until recycler.childCount) {
+                    val cell = recycler.getChildAt(i) as? FrameLayout ?: continue
+                    if (recycler.getChildAdapterPosition(cell) == RecyclerView.NO_POSITION) continue
+                    val image = cell.getChildAt(0) as? ImageView ?: continue
+                    image.pivotX = (detector.focusX - cell.left).coerceIn(0f, image.width.toFloat())
+                    image.pivotY = (detector.focusY - cell.top).coerceIn(0f, image.height.toFloat())
+                    image.scaleX = tileScale
+                    image.scaleY = tileScale
+                }
                 return true
+            }
+            override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
+                for (i in 0 until recycler.childCount) {
+                    val cell = recycler.getChildAt(i) as? FrameLayout ?: continue
+                    val image = cell.getChildAt(0) as? ImageView ?: continue
+                    image.animate().cancel()
+                    image.animate().scaleX(1f).scaleY(1f).setDuration(140L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f)).start()
+                }
             }
         })
         // Keep decoded thumbnails and holders warm while changing grid density.
@@ -1667,7 +1688,7 @@ class MainActivity : FragmentActivity() {
         }
         val overlay = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            addView(photo, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88); bottomMargin = dp(158) })
+            addView(photo, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(88); bottomMargin = dp(150) })
         }
         val topScrim = View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
@@ -1720,7 +1741,7 @@ class MainActivity : FragmentActivity() {
             setPadding(dp(4), dp(2), dp(4), dp(2))
             clipToPadding = false
         }
-        bottomPanel.addView(strip, LinearLayout.LayoutParams(-1, dp(62)))
+        bottomPanel.addView(strip, LinearLayout.LayoutParams(-1, dp(54)))
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1729,13 +1750,21 @@ class MainActivity : FragmentActivity() {
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(0, dp(2), 0, dp(2))
+                setPadding(0, dp(1), 0, dp(1))
                 background = rippleSurface(dp(14).toFloat())
                 isClickable = true
                 isFocusable = true
                 contentDescription = label
-                addView(text(symbol, 18f, Color.WHITE, true))
-                addView(text(label, 9f, Color.WHITE))
+                addView(text(symbol, 17f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(21))
+                })
+                addView(text(label, 9f, Color.WHITE).apply {
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(15))
+                })
                 setOnClickListener { action() }
             }
             actionRow.addView(cell, LinearLayout.LayoutParams(0, dp(44), 1f))
@@ -1761,7 +1790,7 @@ class MainActivity : FragmentActivity() {
             viewerAction("⌫", "删除") { requestTrashState(listOf(images[index].uri), true, 702) }
         }
         bottomPanel.addView(actionRow, LinearLayout.LayoutParams(-1, dp(44)))
-        overlay.addView(bottomPanel, FrameLayout.LayoutParams(-1, dp(158), Gravity.BOTTOM))
+        overlay.addView(bottomPanel, FrameLayout.LayoutParams(-1, dp(150), Gravity.BOTTOM))
 
         fun resetTransform() {
             photo.scaleX = 1f
@@ -1771,6 +1800,8 @@ class MainActivity : FragmentActivity() {
         }
         fun displayImage() {
             val current = images[index]
+            Glide.with(photo).clear(photo)
+            photo.setImageDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
             Glide.with(photo)
                 .load(current.uri)
                 .fitCenter()
@@ -1795,16 +1826,19 @@ class MainActivity : FragmentActivity() {
             switchingImage = true
             val direction = if (position > index) 1f else -1f
             photo.animate().cancel()
-            photo.animate().translationX(-direction * photo.width * 0.32f)
-                .scaleX(0.94f).scaleY(0.94f).alpha(0.72f).setDuration(115)
+            photo.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            photo.animate().translationX(-direction * photo.width * 0.34f)
+                .setDuration(125L).setInterpolator(android.view.animation.DecelerateInterpolator(1.15f))
                 .withEndAction {
                     index = position
                     displayImage()
-                    photo.translationX = direction * photo.width * 0.32f
-                    photo.scaleX = 0.94f; photo.scaleY = 0.94f; photo.alpha = 0.72f
-                    photo.animate().translationX(0f).scaleX(1f).scaleY(1f).alpha(1f)
-                        .setDuration(210).setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
-                        .withEndAction { switchingImage = false }.start()
+                    photo.translationX = direction * photo.width * 0.34f
+                    photo.animate().translationX(0f).setDuration(190L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.25f))
+                        .withEndAction {
+                            photo.setLayerType(View.LAYER_TYPE_NONE, null)
+                            switchingImage = false
+                        }.start()
                 }.start()
         }
 
@@ -1812,7 +1846,7 @@ class MainActivity : FragmentActivity() {
             override fun getItemCount() = images.size
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
                 val image = ImageView(this@MainActivity).apply {
-                    layoutParams = ViewGroup.LayoutParams(dp(58), dp(58))
+                    layoutParams = ViewGroup.LayoutParams(dp(52), dp(52))
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = rounded(Color.argb(55, 255, 255, 255), dp(7).toFloat())
                 }
