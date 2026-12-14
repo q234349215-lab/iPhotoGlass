@@ -1683,6 +1683,10 @@ class MainActivity : FragmentActivity() {
             "9:16" to (9f / 16f)
         )
         var cropIndex = 0
+        data class EditorSnapshot(val rotation: Float, val brightness: Int, val contrast: Int, val saturation: Int, val filterIndex: Int, val cropIndex: Int)
+        val editHistory = mutableListOf(EditorSnapshot(0f, 0, 100, 100, 0, 0))
+        var historyPosition = 0
+        var applyingHistory = false
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
         val preview = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(image, FrameLayout.LayoutParams(-1, -1)) }
         val cropOverlay = CropOverlay(this, bitmap.width, bitmap.height).apply {
@@ -1704,6 +1708,7 @@ class MainActivity : FragmentActivity() {
             cropOverlay.setCropRatio(ratio)
             image.setImageBitmap(bitmap)
             image.scaleType = ImageView.ScaleType.FIT_CENTER
+            recordEdit()
         }
         var showingOriginal = false
         val compareButton = Button(this).apply { text = "按住/点击查看原图" }
@@ -1714,6 +1719,12 @@ class MainActivity : FragmentActivity() {
             cropOverlay.visibility = if (showingOriginal) View.INVISIBLE else View.VISIBLE
             compareButton.text = if (showingOriginal) "返回编辑效果" else "查看原图"
         }
+        val historyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val undoButton = Button(this).apply { text = "撤销"; isEnabled = false }
+        val redoButton = Button(this).apply { text = "重做"; isEnabled = false }
+        historyRow.addView(undoButton, LinearLayout.LayoutParams(0, dp(40), 1f))
+        historyRow.addView(redoButton, LinearLayout.LayoutParams(0, dp(40), 1f))
+        editor.addView(historyRow, LinearLayout.LayoutParams(-1, dp(44)))
         val resetButton = Button(this).apply { text = "重置所有调整" }
         editor.addView(resetButton, LinearLayout.LayoutParams(-1, dp(40)))
         val filterButton = Button(this).apply { text = "滤镜：原色" }
@@ -1763,25 +1774,73 @@ class MainActivity : FragmentActivity() {
             saturationLabel.text = "饱和度：${saturation}%"
             image.colorFilter = if (showingOriginal) null else android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
         }
+        fun updateHistoryButtons() {
+            undoButton.isEnabled = historyPosition > 0
+            redoButton.isEnabled = historyPosition < editHistory.lastIndex
+        }
+        fun recordEdit() {
+            if (applyingHistory) return
+            val state = EditorSnapshot(rotation, brightness, contrast, saturation, filterIndex, cropIndex)
+            if (editHistory.getOrNull(historyPosition) == state) return
+            while (editHistory.size > historyPosition + 1) editHistory.removeAt(editHistory.lastIndex)
+            editHistory.add(state)
+            if (editHistory.size > 50) editHistory.removeAt(0)
+            historyPosition = editHistory.lastIndex
+            updateHistoryButtons()
+        }
+        fun restoreEdit(state: EditorSnapshot) {
+            applyingHistory = true
+            rotation = state.rotation
+            brightness = state.brightness
+            contrast = state.contrast
+            saturation = state.saturation
+            filterIndex = state.filterIndex
+            cropIndex = state.cropIndex
+            image.rotation = rotation
+            cropOverlay.rotation = rotation
+            val (ratioName, ratio) = cropRatios[cropIndex]
+            cropOverlay.setCropRatio(ratio)
+            cropButton.text = "裁剪比例：$ratioName"
+            filterButton.text = "滤镜：${filterNames[filterIndex]}"
+            brightnessBar.progress = brightness + 100
+            contrastBar.progress = contrast
+            saturationBar.progress = saturation
+            updatePreview()
+            applyingHistory = false
+            updateHistoryButtons()
+        }
+        undoButton.setOnClickListener {
+            if (historyPosition > 0) {
+                historyPosition--
+                restoreEdit(editHistory[historyPosition])
+            }
+        }
+        redoButton.setOnClickListener {
+            if (historyPosition < editHistory.lastIndex) {
+                historyPosition++
+                restoreEdit(editHistory[historyPosition])
+            }
+        }
         filterButton.setOnClickListener {
             filterIndex = (filterIndex + 1) % filterNames.size
             filterButton.text = "滤镜：${filterNames[filterIndex]}"
             updatePreview()
+            recordEdit()
         }
         brightnessBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { brightness = progress - 100; updatePreview() }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) { recordEdit() }
         })
         contrastBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { contrast = progress; updatePreview() }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) { recordEdit() }
         })
         saturationBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { saturation = progress; updatePreview() }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) { recordEdit() }
         })
         updatePreview()
         resetButton.setOnClickListener {
@@ -1803,6 +1862,7 @@ class MainActivity : FragmentActivity() {
             compareButton.text = "查看原图"
             cropOverlay.visibility = View.VISIBLE
             updatePreview()
+            recordEdit()
             Toast.makeText(this, "已重置全部编辑调整", Toast.LENGTH_SHORT).show()
         }
 
@@ -1810,7 +1870,7 @@ class MainActivity : FragmentActivity() {
             .setNegativeButton("取消", null).setNeutralButton("旋转 90°", null)
             .setPositiveButton("保存编辑副本", null).create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation; cropOverlay.rotation = rotation }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rotation = (rotation + 90f) % 360f; image.rotation = rotation; cropOverlay.rotation = rotation; recordEdit() }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 saveButton.isEnabled = false
