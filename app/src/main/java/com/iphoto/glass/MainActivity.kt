@@ -1658,7 +1658,15 @@ class MainActivity : FragmentActivity() {
         var contrast = 100
         val filterNames = listOf("原色", "鲜明", "黑白", "暖色", "冷色", "复古")
         var filterIndex = 0
-        val cropRatios = listOf<Pair<String, Float?>>("原始" to null, "正方形" to 1f, "4:3" to (4f / 3f), "16:9" to (16f / 9f))
+        val cropRatios = listOf<Pair<String, Float?>>(
+            "原始" to null,
+            "正方形" to 1f,
+            "5:4" to (5f / 4f),
+            "4:3" to (4f / 3f),
+            "3:2" to (3f / 2f),
+            "16:9" to (16f / 9f),
+            "9:16" to (9f / 16f)
+        )
         var cropIndex = 0
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }
         val preview = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); addView(image, FrameLayout.LayoutParams(-1, -1)) }
