@@ -1266,7 +1266,7 @@ class MainActivity : FragmentActivity() {
                 frame.addView(previewCard, FrameLayout.LayoutParams(dp(152), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                     bottomMargin = dp(104)
                 })
-                var currentPreviewBitmap: Bitmap? = null
+                var currentPreviewBitmap: android.graphics.Bitmap? = null
                 fun clearScrubPreview() {
                     previewImage.setImageDrawable(null)
                     currentPreviewBitmap?.let { if (!it.isRecycled) it.recycle() }
