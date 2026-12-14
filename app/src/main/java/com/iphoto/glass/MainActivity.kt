@@ -1251,7 +1251,7 @@ class MainActivity : FragmentActivity() {
                 val previewGeneration = AtomicLong(0L)
                 val latestPreviewPosition = AtomicLong(0L)
                 val previewExecutor = Executors.newSingleThreadExecutor()
-                val progressBar = playerView.findViewById<TimeBar?>(androidx.media3.ui.R.id.exo_progress)
+                val progressBar = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress) as? TimeBar
                 progressBar?.addListener(object : TimeBar.OnScrubListener {
                     override fun onScrubStart(timeBar: TimeBar, position: Long) {
                         previewActive.set(true)
