@@ -100,6 +100,8 @@ class MainActivity : FragmentActivity() {
     private val selectedVaultFiles = linkedSetOf<File>()
     private var selectingVault = false
     private var pendingHideVaultFiles = emptyList<File>()
+    private var pendingRestoreVaultFile: File? = null
+    private var pendingRestoreCompletion: (() -> Unit)? = null
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
     private var returnedFromBackground = false
@@ -3339,7 +3341,7 @@ class MainActivity : FragmentActivity() {
         } catch (_: Exception) { null }
     }
 
-    private fun findExistingMediaCopy(source: File, mime: String): Uri? {
+    private fun findExistingMediaCopy(source: File, mime: String): Pair<Uri, Boolean>? {
         val collection = if (mime.startsWith("video/")) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
             else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val sourceHasher = MessageDigest.getInstance("SHA-256")
@@ -3355,19 +3357,27 @@ class MainActivity : FragmentActivity() {
         }
         val sourceDigest = sourceHasher.digest()
         val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE)
-        try {
-            contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
-                val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-                while (cursor.moveToNext()) {
-                    if (cursor.getLong(sizeIndex) != source.length()) continue
-                    val candidate = Uri.withAppendedPath(collection, cursor.getLong(idIndex).toString())
-                    val candidateDigest = mediaDigest(candidate) ?: continue
-                    if (MessageDigest.isEqual(sourceDigest, candidateDigest)) return candidate
+
+        fun search(trashedOnly: Boolean): Pair<Uri, Boolean>? {
+            if (trashedOnly && Build.VERSION.SDK_INT < 30) return null
+            val args = if (trashedOnly) Bundle().apply {
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+            } else null
+            try {
+                contentResolver.query(collection, projection, args, null)?.use { cursor ->
+                    val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                    val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                    while (cursor.moveToNext()) {
+                        if (cursor.getLong(sizeIndex) != source.length()) continue
+                        val candidate = Uri.withAppendedPath(collection, cursor.getLong(idIndex).toString())
+                        val candidateDigest = mediaDigest(candidate) ?: continue
+                        if (MessageDigest.isEqual(sourceDigest, candidateDigest)) return candidate to trashedOnly
+                    }
                 }
-            }
-        } catch (_: Exception) { }
-        return null
+            } catch (_: Exception) { }
+            return null
+        }
+        return search(false) ?: search(true)
     }
 
     private fun restoreVaultFile(file: File, onComplete: (() -> Unit)? = null) {
@@ -3389,15 +3399,27 @@ class MainActivity : FragmentActivity() {
                 // instead of publishing a second identical copy.
                 val existingCopy = findExistingMediaCopy(temp, mime)
                 if (existingCopy != null) {
-                    val removedVaultCopy = file.delete()
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            Toast.makeText(this,
-                                if (removedVaultCopy) "检测到图库已有相同原图，已保留原图并移除重复隐藏副本"
-                                else "图库已有相同原图，未重复导入", Toast.LENGTH_LONG).show()
-                            refreshMedia()
-                            showVault()
-                            onComplete?.invoke()
+                    val (existingUri, isTrashed) = existingCopy
+                    if (isTrashed && Build.VERSION.SDK_INT >= 30) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                pendingRestoreVaultFile = file
+                                pendingRestoreCompletion = onComplete
+                                requestTrashState(listOf(existingUri), false, 706)
+                                Toast.makeText(this, "找到此前移入最近删除的原图，正在请求恢复原件", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } else {
+                        val removedVaultCopy = file.delete()
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                Toast.makeText(this,
+                                    if (removedVaultCopy) "检测到图库已有相同原图，已保留原图并移除重复隐藏副本"
+                                    else "图库已有相同原图，未重复导入", Toast.LENGTH_LONG).show()
+                                refreshMedia()
+                                showVault()
+                                onComplete?.invoke()
+                            }
                         }
                     }
                     return@execute
@@ -3798,6 +3820,20 @@ class MainActivity : FragmentActivity() {
             pendingHideVaultFiles = emptyList()
             refreshMedia()
             if (page == Page.HIDDEN) showVault()
+        }
+        if (requestCode == 706) {
+            if (resultCode == RESULT_OK) {
+                pendingRestoreVaultFile?.delete()
+                Toast.makeText(this, "原照片已从最近删除恢复，隐藏副本已移除", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "未恢复系统原件，隐藏副本仍保留", Toast.LENGTH_LONG).show()
+            }
+            pendingRestoreVaultFile = null
+            val completion = pendingRestoreCompletion
+            pendingRestoreCompletion = null
+            refreshMedia()
+            if (page == Page.HIDDEN) showVault()
+            completion?.invoke()
         }
         if (requestCode == 702 || requestCode == 703 || requestCode == 704) {
             if (resultCode == RESULT_OK) activeViewerDialog?.dismiss()
