@@ -342,13 +342,9 @@ class MainActivity : FragmentActivity() {
             setGravity(Gravity.BOTTOM)
             addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             setDimAmount(0f)
-            setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(178, 255, 255, 255))
-                cornerRadius = dp(34).toFloat()
-                setStroke(dp(1), Color.argb(190, 255, 255, 255))
-            })
+            setBackgroundDrawable(glassSurface(dp(34).toFloat(), false))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setBackgroundBlurRadius(dp(48))
+                setBackgroundBlurRadius(dp(58))
             }
         }
         glassDialog.show()
@@ -361,18 +357,18 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun glassSurface(radius: Float, selected: Boolean): android.graphics.drawable.Drawable {
-        val top = if (selected) Color.argb(218, 248, 251, 255) else Color.argb(184, 255, 255, 255)
-        val bottom = if (selected) Color.argb(194, 211, 229, 255) else Color.argb(158, 226, 232, 244)
+        val top = if (selected) Color.argb(176, 248, 251, 255) else Color.argb(126, 255, 255, 255)
+        val bottom = if (selected) Color.argb(132, 211, 229, 255) else Color.argb(88, 226, 232, 244)
         val base = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(top, bottom)
         ).apply {
             cornerRadius = radius
-            setStroke(dp(1), if (selected) Color.argb(225, 255, 255, 255) else Color.argb(175, 255, 255, 255))
+            setStroke(dp(1), if (selected) Color.argb(238, 255, 255, 255) else Color.argb(210, 255, 255, 255))
         }
         val sheen = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.argb(if (selected) 95 else 72, 255, 255, 255), Color.argb(8, 255, 255, 255))
+            intArrayOf(Color.argb(if (selected) 118 else 96, 255, 255, 255), Color.argb(3, 255, 255, 255))
         ).apply { cornerRadius = radius }
         return android.graphics.drawable.LayerDrawable(arrayOf(base, sheen)).apply {
             setLayerInset(1, dp(1), dp(1), dp(1), dp(1))
@@ -3088,14 +3084,15 @@ class MainActivity : FragmentActivity() {
             ?.sortedByDescending { it.lastModified() } ?: emptyList()
         selectedVaultFiles.retainAll(files.toSet())
 
+        var selectedCountLabel: TextView? = null
         if (selectingVault) {
             val selectionBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(14), dp(3), dp(14), dp(3))
             }
-            selectionBar.addView(text("已选 ${selectedVaultFiles.size} 项", 14f, ink, true),
-                LinearLayout.LayoutParams(0, dp(44), 1f))
+            selectedCountLabel = text("已选 ${selectedVaultFiles.size} 项", 14f, ink, true)
+            selectionBar.addView(selectedCountLabel, LinearLayout.LayoutParams(0, dp(44), 1f))
             fun action(label: String, click: () -> Unit) {
                 selectionBar.addView(text(label, 13f, blue, true).apply {
                     gravity = Gravity.CENTER
@@ -3233,11 +3230,7 @@ class MainActivity : FragmentActivity() {
                     if (selectingVault) {
                         if (!selectedVaultFiles.add(file)) selectedVaultFiles.remove(file)
                         grid.adapter?.notifyItemChanged(position)
-                        if (content.getChildAt(0) is LinearLayout && selectingVault) {
-                            (content.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.let { view ->
-                                (view as? LinearLayout)?.getChildAt(0)?.let { (it as? TextView)?.text = "已选 ${selectedVaultFiles.size} 项" }
-                            }
-                        }
+                        selectedCountLabel?.text = "已选 ${selectedVaultFiles.size} 项"
                     } else viewVaultFile(file)
                 }
                 frame.setOnLongClickListener {
