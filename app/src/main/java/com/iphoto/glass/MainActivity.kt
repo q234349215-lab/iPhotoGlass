@@ -1025,27 +1025,38 @@ class MainActivity : FragmentActivity() {
         })
         val gridScaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             private var accumulatedScale = 1f
+            private var visualScale = 1f
             override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
                 accumulatedScale = 1f
+                visualScale = 1f
+                recycler.animate().cancel()
+                recycler.pivotX = detector.focusX
+                recycler.pivotY = detector.focusY
                 return true
             }
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
                 accumulatedScale *= detector.scaleFactor
+                visualScale = (visualScale * detector.scaleFactor).coerceIn(0.78f, 1.28f)
+                // Keep the grid visibly tracking the fingers instead of changing column count only on release.
+                recycler.pivotX = detector.focusX
+                recycler.pivotY = detector.focusY
+                recycler.scaleX = visualScale
+                recycler.scaleY = visualScale
                 return true
             }
             override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
                 val nextColumns = when {
-                    accumulatedScale > 1.35f -> (columns - 1).coerceAtLeast(2)
-                    accumulatedScale < 0.74f -> (columns + 1).coerceAtMost(6)
+                    accumulatedScale > 1.12f -> (columns - 1).coerceAtLeast(2)
+                    accumulatedScale < 0.89f -> (columns + 1).coerceAtMost(6)
                     else -> columns
                 }
                 if (nextColumns != columns) {
-                    recycler.post {
-                        columns = nextColumns
-                        gridLayout.spanCount = columns
-                        adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
-                    }
+                    columns = nextColumns
+                    gridLayout.spanCount = columns
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
                 }
+                recycler.animate().scaleX(1f).scaleY(1f).setDuration(190L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
             }
         })
         // Keep decoded thumbnails and holders warm while changing grid density.
@@ -3123,11 +3134,11 @@ class MainActivity : FragmentActivity() {
                 var mime = "application/octet-stream"
                 temp = decryptVaultToTemp(file, generation) { detected -> mime = detected }
                 val isVideo = mime.startsWith("video/")
-                val collection = if (isVideo) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                 val extension = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: if (isVideo) "mp4" else "jpg"
                 val values = android.content.ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, "Restored_${System.currentTimeMillis()}.$extension")
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "iPhotoGlass_${System.currentTimeMillis()}.$extension")
                     put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     if (Build.VERSION.SDK_INT >= 29) {
                         put(MediaStore.MediaColumns.RELATIVE_PATH, if (isVideo) "Movies/iPhotoGlass" else "Pictures/iPhotoGlass")
@@ -3136,7 +3147,23 @@ class MainActivity : FragmentActivity() {
                 }
                 inserted = contentResolver.insert(collection, values) ?: throw java.io.IOException("无法创建相册项目")
                 val copiedBytes = contentResolver.openOutputStream(inserted!!, "w")?.use { output ->
-                    temp.inputStream().buffered().use { input -> input.copyTo(output) }
+                    temp.inputStream().buffered().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        try {
+                            while (true) {
+                                if (Thread.currentThread().isInterrupted || generation != vaultOpenGeneration ||
+                                    isFinishing || isDestroyed) {
+                                    throw java.io.InterruptedIOException("恢复任务已取消")
+                                }
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                            }
+                            output.flush()
+                        } finally {
+                            buffer.fill(0)
+                        }
+                    }
                 } ?: throw java.io.IOException("无法写入恢复文件")
                 if (copiedBytes <= 0L) throw java.io.IOException("恢复文件内容为空")
                 if (Build.VERSION.SDK_INT >= 29) {
