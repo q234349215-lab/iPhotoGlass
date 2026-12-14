@@ -1196,6 +1196,71 @@ class MainActivity : FragmentActivity() {
                     setBackgroundColor(Color.BLACK)
                     addView(playerView, FrameLayout.LayoutParams(-1, -1))
                 }
+                val gestureIndicator = text("", 17f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.argb(185, 25, 25, 30), dp(28).toFloat())
+                    visibility = View.GONE
+                    setPadding(dp(22), dp(12), dp(22), dp(12))
+                    elevation = dp(8).toFloat()
+                }
+                frame.addView(gestureIndicator, FrameLayout.LayoutParams(-2, dp(54), Gravity.CENTER))
+                var gestureDownX = 0f
+                var gestureDownY = 0f
+                var gestureStartValue = 0f
+                var gestureMode = 0
+                var gestureActive = false
+                val audioManager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                val maxMusicVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                playerView.setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            gestureDownX = event.x
+                            gestureDownY = event.y
+                            gestureMode = 0
+                            gestureActive = false
+                            gestureStartValue = if (event.x < view.width / 2f) {
+                                val current = window.attributes.screenBrightness
+                                if (current >= 0f) current else Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+                            } else {
+                                audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / maxMusicVolume
+                            }
+                            false
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dx = event.x - gestureDownX
+                            val dy = event.y - gestureDownY
+                            if (gestureMode == 0 && abs(dy) > dp(12) && abs(dy) > abs(dx) * 1.25f) {
+                                gestureMode = if (gestureDownX < view.width / 2f) 1 else 2
+                                gestureActive = true
+                            }
+                            if (gestureMode != 0) {
+                                val fraction = (gestureStartValue - dy / view.height.coerceAtLeast(1) * 1.5f).coerceIn(0.02f, 1f)
+                                if (gestureMode == 1) {
+                                    window.attributes = window.attributes.apply { screenBrightness = fraction }
+                                    gestureIndicator.text = "☼ 亮度 ${(fraction * 100).toInt()}%"
+                                    gestureIndicator.contentDescription = "屏幕亮度 ${(fraction * 100).toInt()}%"
+                                } else {
+                                    val volume = (fraction * maxMusicVolume).toInt().coerceIn(0, maxMusicVolume)
+                                    audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, volume, 0)
+                                    val percent = volume * 100 / maxMusicVolume
+                                    gestureIndicator.text = "♫ 音量 $percent%"
+                                    gestureIndicator.contentDescription = "媒体音量 $percent%"
+                                }
+                                gestureIndicator.visibility = View.VISIBLE
+                                true
+                            } else false
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            if (gestureActive) {
+                                gestureIndicator.visibility = View.GONE
+                                gestureActive = false
+                                gestureMode = 0
+                                true
+                            } else false
+                        }
+                        else -> gestureActive
+                    }
+                }
                 val close = text("×", 34f, Color.WHITE).apply {
                     gravity = Gravity.CENTER
                     background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
