@@ -1153,6 +1153,30 @@ class MainActivity : FragmentActivity() {
                     setMargins(0, dp(28), dp(16), 0)
                 })
                 more.setOnClickListener { itemActions(item) }
+                var playbackSpeed = 1.0f
+                val speed = text("1.0×", 13f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.argb(145, 35, 35, 40), dp(18).toFloat())
+                    contentDescription = "播放速度"
+                    setOnClickListener {
+                        val rates = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                        val labels = rates.map { if (it == 1.0f) "正常速度" else "${it}×" }.toTypedArray()
+                        val selected = rates.indexOf(playbackSpeed).coerceAtLeast(2)
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("播放速度")
+                            .setSingleChoiceItems(labels, selected) { choiceDialog, which ->
+                                playbackSpeed = rates[which]
+                                player.setPlaybackSpeed(playbackSpeed)
+                                text = "${playbackSpeed}×"
+                                choiceDialog.dismiss()
+                            }
+                            .setNegativeButton("取消", null)
+                            .show()
+                    }
+                }
+                frame.addView(speed, FrameLayout.LayoutParams(dp(62), dp(42), Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, dp(32), dp(74), 0)
+                })
                 val dialog = immersiveDialog(frame)
                 activeViewerDialog = dialog
                 close.setOnClickListener { dialog.dismiss() }
