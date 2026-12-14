@@ -3327,7 +3327,18 @@ class MainActivity : FragmentActivity() {
     private fun findExistingMediaCopy(source: File, mime: String): Uri? {
         val collection = if (mime.startsWith("video/")) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
             else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val sourceDigest = MessageDigest.getInstance("SHA-256").digest(source.readBytes())
+        val sourceHasher = MessageDigest.getInstance("SHA-256")
+        source.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            try {
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) sourceHasher.update(buffer, 0, count)
+                }
+            } finally { buffer.fill(0) }
+        }
+        val sourceDigest = sourceHasher.digest()
         val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE)
         try {
             contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
