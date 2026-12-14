@@ -1562,6 +1562,43 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        var stripScrubbing = false
+        strip.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                stripScrubbing = newState != RecyclerView.SCROLL_STATE_IDLE
+            }
+
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (!stripScrubbing || dx == 0) return
+                val manager = recyclerView.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager ?: return
+                val center = recyclerView.width / 2
+                var nearestPosition = RecyclerView.NO_POSITION
+                var nearestDistance = Int.MAX_VALUE
+                for (childIndex in 0 until recyclerView.childCount) {
+                    val child = recyclerView.getChildAt(childIndex) ?: continue
+                    val position = recyclerView.getChildAdapterPosition(child)
+                    if (position == RecyclerView.NO_POSITION) continue
+                    val distance = abs((child.left + child.right) / 2 - center)
+                    if (distance < nearestDistance) {
+                        nearestDistance = distance
+                        nearestPosition = position
+                    }
+                }
+                if (nearestPosition !in images.indices || nearestPosition == index) return
+                // While the filmstrip is being dragged, update the large image immediately
+                // rather than waiting for a thumbnail tap or an animated page transition.
+                index = nearestPosition
+                val current = images[index]
+                Glide.with(photo).load(current.uri).fitCenter().dontAnimate()
+                    .placeholder(android.graphics.drawable.ColorDrawable(Color.BLACK))
+                    .into(photo)
+                filename.text = current.name
+                counter.text = "${index + 1} / ${images.size}"
+                resetTransform()
+                strip.adapter?.notifyDataSetChanged()
+            }
+        })
+
         close.setOnClickListener { (overlay.getTag() as? android.app.Dialog)?.dismiss() }
         more.setOnClickListener { itemActions(images[index]) }
         displayImage()
