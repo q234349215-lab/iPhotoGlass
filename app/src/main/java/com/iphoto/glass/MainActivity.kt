@@ -1299,7 +1299,13 @@ class MainActivity : FragmentActivity() {
         return dialog
     }
 
-    private fun openViewer(item: MediaItem) {
+    private fun openViewer(
+        item: MediaItem,
+        imageItemsOverride: List<MediaItem>? = null,
+        secure: Boolean = false,
+        onViewerClosed: (() -> Unit)? = null,
+        onRestore: (() -> Unit)? = null
+    ) {
         if (item.isVideo) {
             var createdPlayer: ExoPlayer? = null
             try {
@@ -1635,11 +1641,12 @@ class MainActivity : FragmentActivity() {
                     (repeat.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(66); repeat.layoutParams = it }
                     insets
                 }
-                val dialog = immersiveDialog(frame)
+                val dialog = immersiveDialog(frame, secure = secure)
                 activeViewerDialog = dialog
                 close.setOnClickListener { dialog.dismiss() }
                 dialog.setOnDismissListener {
                     if (activeViewerDialog === dialog) activeViewerDialog = null
+                    onViewerClosed?.invoke()
                     previewActive.set(false)
                     previewGeneration.incrementAndGet()
                     previewExecutor.shutdownNow()
@@ -1678,7 +1685,7 @@ class MainActivity : FragmentActivity() {
             else -> allItems
         }
         val pageImages = visibleItems.filter { !it.isVideo }
-        val images = if (pageImages.any { it.uri == item.uri }) pageImages else allItems.filter { !it.isVideo }
+        val images = imageItemsOverride ?: if (pageImages.any { it.uri == item.uri }) pageImages else allItems.filter { !it.isVideo }
         if (images.isEmpty()) return
         var index = images.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
         val photo = ImageView(this).apply {
@@ -1769,7 +1776,13 @@ class MainActivity : FragmentActivity() {
             }
             actionRow.addView(cell, LinearLayout.LayoutParams(0, dp(44), 1f))
         }
-        if (page == Page.RECENTLY_DELETED) {
+        if (page == Page.HIDDEN) {
+            viewerAction("↶", "恢复") {
+                onRestore?.invoke()
+                activeViewerDialog?.dismiss()
+            }
+            viewerAction("×", "关闭") { activeViewerDialog?.dismiss() }
+        } else if (page == Page.RECENTLY_DELETED) {
             viewerAction("↶", "恢复") { requestTrashState(listOf(images[index].uri), false, 703) }
             viewerAction("⌫", "永久删除") { requestPermanentDelete(listOf(images[index].uri), 704) }
             viewerAction("ⓘ", "信息") { showItemInfo(images[index]) }
@@ -2053,7 +2066,7 @@ class MainActivity : FragmentActivity() {
             true
         }
 
-        val dialog = immersiveDialog(overlay)
+        val dialog = immersiveDialog(overlay, secure = secure)
         activeViewerDialog = dialog
         overlay.setTag(dialog)
         dialog.setOnDismissListener {
@@ -2072,6 +2085,7 @@ class MainActivity : FragmentActivity() {
             Glide.with(photo).clear(photo)
             strip.stopScroll()
             strip.adapter = null
+            onViewerClosed?.invoke()
         }
     }
     private fun itemActions(item: MediaItem) {
@@ -3699,219 +3713,61 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun viewVaultFile(file: File) {
-        if (activeVaultProgress?.isShowing == true || activeVaultDialog?.isShowing == true) return
+        if (!file.exists() || activeViewerDialog?.isShowing == true) return
         val generation = ++vaultOpenGeneration
-        val progress = AlertDialog.Builder(this)
-            .setTitle("正在打开")
-            .setMessage("正在安全解密媒体文件…")
-            .setCancelable(false)
-            .create()
-        progress.setOnShowListener {
-            progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        }
-        progress.show()
-        progress.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        activeVaultProgress = progress
-
         mediaExecutor.execute {
-            var temp: File? = null
-            var bitmap: android.graphics.Bitmap? = null
-            var playable: File? = null
-            var mime = "image/*"
+            var decrypted: File? = null
             var failure: Exception? = null
+            var mime = "application/octet-stream"
             try {
-                val decrypted = decryptVaultToTemp(file, generation) { mime = it }
-                temp = decrypted
+                decrypted = decryptVaultToTemp(file, generation) { mime = it }
                 if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
                     throw java.io.InterruptedIOException("隐藏相簿打开任务已取消")
                 }
                 if (mime.startsWith("video/")) {
-                    val ext = when (mime.substringAfter("/", "")) {
+                    val extension = when (mime.substringAfter("/", "")) {
                         "quicktime" -> "mov"
                         "webm" -> "webm"
                         "3gpp" -> "3gp"
                         "3gpp2" -> "3g2"
                         else -> "mp4"
                     }
-                    playable = File(cacheDir, "vault_play_${java.util.UUID.randomUUID()}.$ext")
-                    if (!decrypted.renameTo(playable!!)) {
-                        copyVaultPlaybackFile(decrypted, playable!!, generation)
-                        decrypted.delete()
+                    val playable = File(cacheDir, "vault_view_${java.util.UUID.randomUUID()}.$extension")
+                    if (!decrypted!!.renameTo(playable)) {
+                        copyVaultPlaybackFile(decrypted!!, playable, generation)
+                        decrypted!!.delete()
                     }
-                    if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
-                        throw java.io.InterruptedIOException("隐藏视频准备任务已取消")
-                    }
-                    temp = playable
-                } else {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(decrypted.absolutePath, bounds)
-                    val display = resources.displayMetrics
-                    val decodeOptions = BitmapFactory.Options().apply {
-                        inSampleSize = VaultStoragePolicy.calculateInSampleSize(
-                            bounds.outWidth,
-                            bounds.outHeight,
-                            display.widthPixels.coerceAtLeast(1),
-                            display.heightPixels.coerceAtLeast(1)
-                        )
-                    }
-                    bitmap = BitmapFactory.decodeFile(decrypted.absolutePath, decodeOptions)
-                    decrypted.delete()
-                    temp = null
-                    if (generation != vaultOpenGeneration || isFinishing || isDestroyed) {
-                        bitmap?.recycle()
-                        bitmap = null
-                        throw java.io.InterruptedIOException("隐藏相簿预览已取消")
-                    }
+                    decrypted = playable
                 }
             } catch (e: Exception) {
                 failure = e
-                temp?.delete()
-                playable?.delete()
-                bitmap?.recycle()
-                bitmap = null
+                decrypted?.delete()
+                decrypted = null
             }
-
-            val readyBitmap = bitmap
-            val readyVideo = playable
+            val ready = decrypted
             runOnUiThread {
-                val stillValid = generation == vaultOpenGeneration &&
-                    !isFinishing && !isDestroyed && page == Page.HIDDEN &&
-                    progress.isShowing
-                if (activeVaultProgress === progress) activeVaultProgress = null
-                progress.dismiss()
-                if (!stillValid) {
-                    readyVideo?.delete()
-                    readyBitmap?.recycle()
-                    temp?.delete()
+                if (generation != vaultOpenGeneration || isFinishing || isDestroyed || page != Page.HIDDEN) {
+                    ready?.delete()
                     return@runOnUiThread
                 }
-                if (failure != null) {
-                    val failureMessage = failure?.message.orEmpty()
-                    val message = when {
-                        failureMessage.contains("加密密钥不可用") ||
-                            failureMessage.contains("禁止生成新密钥") -> failureMessage
-                        else -> "解密失败，文件可能已损坏或加密密钥不可用"
-                    }
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                if (ready == null) {
+                    Toast.makeText(this, "隐藏媒体打开失败：${failure?.message ?: "文件无法读取"}", Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
-                if (mime.startsWith("video/")) {
-                    val playbackFile = readyVideo
-                    if (playbackFile == null) {
-                        Toast.makeText(this, "无法准备视频文件", Toast.LENGTH_SHORT).show()
-                        return@runOnUiThread
-                    }
-                    var createdPlayer: ExoPlayer? = null
-                    try {
-                        val player = ExoPlayer.Builder(this).build()
-                        createdPlayer = player
-                        val playerView = PlayerView(this).apply {
-                            useController = true
-                            keepScreenOn = true
-                            controllerAutoShow = true
-                            controllerShowTimeoutMs = 3500
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                            setKeepContentOnPlayerReset(true)
-                            setShutterBackgroundColor(Color.BLACK)
-                            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            this.player = player
-                        }
-                        val frame = FrameLayout(this).apply {
-                            setBackgroundColor(Color.BLACK)
-                            addView(playerView, FrameLayout.LayoutParams(-1, -1))
-                        }
-                        val close = text("×", 34f, Color.WHITE).apply {
-                            gravity = Gravity.CENTER
-                            background = rounded(Color.argb(145, 35, 35, 40), dp(25).toFloat())
-                        }
-                        frame.addView(close, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.START).apply {
-                            setMargins(dp(16), dp(28), 0, 0)
-                        })
-                        var playbackSpeed = 1.0f
-                        val speed = text("1.0×", 13f, Color.WHITE, true).apply {
-                            gravity = Gravity.CENTER
-                            background = rounded(Color.argb(145, 35, 35, 40), dp(18).toFloat())
-                            contentDescription = "隐藏视频播放速度"
-                            setOnClickListener {
-                                val rates = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                                val labels = rates.map { if (it == 1.0f) "正常速度" else "${it}×" }.toTypedArray()
-                                val selected = rates.indexOfFirst { it == playbackSpeed }.takeIf { it >= 0 } ?: 2
-                                AlertDialog.Builder(this@MainActivity)
-                                    .setTitle("播放速度")
-                                    .setSingleChoiceItems(labels, selected) { choiceDialog, which ->
-                                        playbackSpeed = rates[which]
-                                        player.setPlaybackSpeed(playbackSpeed)
-                                        text = "${playbackSpeed}×"
-                                        choiceDialog.dismiss()
-                                    }
-                                    .setNegativeButton("取消", null)
-                                    .show()
-                            }
-                        }
-                        frame.addView(speed, FrameLayout.LayoutParams(dp(62), dp(42), Gravity.TOP or Gravity.END).apply {
-                            setMargins(0, dp(32), dp(16), 0)
-                        })
-                        var repeatEnabled = false
-                        val repeat = text("循环关", 12f, Color.WHITE, true).apply {
-                            gravity = Gravity.CENTER
-                            background = rounded(Color.argb(145, 35, 35, 40), dp(18).toFloat())
-                            contentDescription = "切换隐藏视频循环播放"
-                            setOnClickListener {
-                                repeatEnabled = !repeatEnabled
-                                player.repeatMode = if (repeatEnabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                                text = if (repeatEnabled) "单曲循环" else "循环关"
-                            }
-                        }
-                        frame.addView(repeat, FrameLayout.LayoutParams(dp(76), dp(42), Gravity.TOP or Gravity.END).apply {
-                            setMargins(0, dp(82), dp(16), 0)
-                        })
-                        val dialog = immersiveDialog(frame, secure = true)
-                        activeVaultDialog = dialog
-                        activeVaultPlaybackFile = playbackFile
-                        close.setOnClickListener { dialog.dismiss() }
-                        dialog.setOnDismissListener {
-                            playerView.player = null
-                            player.pause()
-                            player.release()
-                            playbackFile.delete()
-                            if (activeVaultDialog === dialog) activeVaultDialog = null
-                            if (activeVaultPlaybackFile == playbackFile) activeVaultPlaybackFile = null
-                        }
-                        player.setMediaItem(ExoMediaItem.fromUri(Uri.fromFile(playbackFile)))
-                        player.addListener(object : Player.Listener {
-                            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                                Toast.makeText(this@MainActivity, "隐藏视频播放失败：${error.errorCodeName}", Toast.LENGTH_LONG).show()
-                            }
-                        })
-                        player.prepare()
-                        player.playWhenReady = true
-                    } catch (_: Exception) {
-                        createdPlayer?.release()
-                        playbackFile.delete()
-                        Toast.makeText(this, "无法打开隐藏视频", Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    val image = readyBitmap
-                    if (image == null) {
-                        Toast.makeText(this, "暂不支持预览该文件类型", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val frame = FrameLayout(this).apply {
-                            setBackgroundColor(Color.BLACK)
-                            addView(ImageView(this@MainActivity).apply {
-                                setImageBitmap(image)
-                                scaleType = ImageView.ScaleType.FIT_CENTER
-                                adjustViewBounds = true
-                            }, FrameLayout.LayoutParams(-1, -1))
-                        }
-                        val dialog = immersiveDialog(frame, secure = true)
-                        activeVaultDialog = dialog
-                        dialog.setOnDismissListener {
-                            if (!image.isRecycled) image.recycle()
-                            if (activeVaultDialog === dialog) activeVaultDialog = null
-                        }
-                        frame.setOnClickListener { dialog.dismiss() }
-                    }
-                }
+                val media = MediaItem(
+                    Uri.fromFile(ready),
+                    file.nameWithoutExtension,
+                    file.lastModified() / 1000L,
+                    mime.startsWith("video/"),
+                    "已隐藏"
+                )
+                openViewer(
+                    media,
+                    imageItemsOverride = if (media.isVideo) null else listOf(media),
+                    secure = true,
+                    onViewerClosed = { ready.delete() },
+                    onRestore = { restoreVaultFile(file) }
+                )
             }
         }
     }
