@@ -1812,6 +1812,7 @@ class MainActivity : FragmentActivity() {
         bottomPanel.addView(actionRow, LinearLayout.LayoutParams(-1, dp(44)))
         overlay.addView(bottomPanel, FrameLayout.LayoutParams(-1, dp(150), Gravity.BOTTOM))
 
+        var photoZoomAnimator: android.animation.ValueAnimator? = null
         var photoZoom = 1f
         var photoPanX = 0f
         var photoPanY = 0f
@@ -1836,6 +1837,7 @@ class MainActivity : FragmentActivity() {
             applyPhotoMatrix()
         }
         fun displayImage() {
+            photoZoomAnimator?.cancel()
             val current = images[index]
             Glide.with(photo).clear(photo)
             photo.setImageDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
@@ -1864,7 +1866,6 @@ class MainActivity : FragmentActivity() {
             switchingImage = true
             val direction = if (position > index) 1f else -1f
             photo.animate().cancel()
-            photo.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             photo.animate().translationX(-direction * photo.width * 0.34f)
                 .setDuration(125L).setInterpolator(android.view.animation.DecelerateInterpolator(1.15f))
                 .withEndAction {
@@ -1874,7 +1875,6 @@ class MainActivity : FragmentActivity() {
                     photo.animate().translationX(0f).setDuration(190L)
                         .setInterpolator(android.view.animation.DecelerateInterpolator(1.25f))
                         .withEndAction {
-                            photo.setLayerType(View.LAYER_TYPE_NONE, null)
                             switchingImage = false
                         }.start()
                 }.start()
@@ -1941,9 +1941,10 @@ class MainActivity : FragmentActivity() {
                 val previousPosition = index
                 index = nearestPosition
                 val current = images[index]
-                Glide.with(photo).load(current.uri).fitCenter().dontAnimate()
+                Glide.with(photo).load(current.uri).dontAnimate()
                     .placeholder(android.graphics.drawable.ColorDrawable(Color.BLACK))
                     .into(photo)
+                photo.post { applyPhotoMatrix() }
                 filename.text = current.name
                 counter.text = "${index + 1} / ${images.size}"
                 resetTransform()
@@ -2000,6 +2001,10 @@ class MainActivity : FragmentActivity() {
             applyPhotoMatrix()
         }
         val scaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
+                photoZoomAnimator?.cancel()
+                return true
+            }
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
                 val previous = photoZoom
                 val next = (previous * detector.scaleFactor).coerceIn(1f, 5f)
@@ -2026,7 +2031,7 @@ class MainActivity : FragmentActivity() {
             }
 
             override fun onDoubleTap(event: MotionEvent): Boolean {
-                photo.animate().cancel()
+                photoZoomAnimator?.cancel()
                 val startZoom = photoZoom
                 val startPanX = photoPanX
                 val startPanY = photoPanY
@@ -2035,7 +2040,7 @@ class MainActivity : FragmentActivity() {
                 val centerY = photo.height / 2f
                 val targetPanX = if (targetZoom <= 1f) 0f else startPanX + (event.x - centerX - startPanX) * (1f - targetZoom / startZoom)
                 val targetPanY = if (targetZoom <= 1f) 0f else startPanY + (event.y - centerY - startPanY) * (1f - targetZoom / startZoom)
-                android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                photoZoomAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                     duration = 190L
                     interpolator = android.view.animation.DecelerateInterpolator(1.25f)
                     addUpdateListener { animator ->
@@ -2098,6 +2103,7 @@ class MainActivity : FragmentActivity() {
             // Stop view-owned work before detaching the viewer so callbacks cannot
             // keep animating or retaining the Activity after the dialog is closed.
             photo.animate().cancel()
+            photoZoomAnimator?.cancel()
             photo.setOnTouchListener(null)
             photo.setImageDrawable(null)
             photo.contentDescription = null
