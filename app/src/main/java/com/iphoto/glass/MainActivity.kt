@@ -3020,6 +3020,9 @@ class MainActivity : FragmentActivity() {
                 }
                 val successfulUris = encrypted.map { it.first }
                 val successfulFiles = encrypted.map { it.second }
+                if (failed > 0) {
+                    Toast.makeText(this, "其中 $failed 项加密失败，未触碰原图", Toast.LENGTH_LONG).show()
+                }
                 if (Build.VERSION.SDK_INT >= 30) {
                     try {
                         pendingHideVaultFiles = successfulFiles
@@ -3246,7 +3249,13 @@ class MainActivity : FragmentActivity() {
                 frame.setOnClickListener {
                     if (selectingVault) {
                         if (!selectedVaultFiles.add(file)) selectedVaultFiles.remove(file)
-                        grid.adapter?.notifyItemChanged(position)
+                        val checkedNow = selectedVaultFiles.contains(file)
+                        check.text = if (checkedNow) "✓" else ""
+                        check.background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL
+                            setColor(if (checkedNow) blue else Color.argb(150, 20, 20, 24))
+                            setStroke(dp(2), Color.WHITE)
+                        }
                         selectedCountLabel?.text = "已选 ${selectedVaultFiles.size} 项"
                     } else viewVaultFile(file)
                 }
