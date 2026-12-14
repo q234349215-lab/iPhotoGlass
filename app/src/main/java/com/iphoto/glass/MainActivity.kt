@@ -3095,24 +3095,19 @@ class MainActivity : FragmentActivity() {
                     // then erase the plaintext file immediately. The vault itself stays encrypted.
                     mediaExecutor.execute {
                         var previewFile: File? = null
-                        var bitmap: Bitmap? = null
                         try {
                             var previewMime = "application/octet-stream"
                             previewFile = decryptVaultToTemp(file, generation) { previewMime = it }
-                            bitmap = decodeVaultThumbnail(previewFile, previewMime)
+                            val decodedBitmap = decodeVaultThumbnail(previewFile, previewMime)
                             runOnUiThread {
-                                if (bitmap != null && generation == vaultListGeneration &&
+                                if (decodedBitmap != null && generation == vaultListGeneration &&
                                     page == Page.HIDDEN && !isFinishing && !isDestroyed && thumbnail.parent != null) {
-                                    thumbnail.setImageBitmap(bitmap)
-                                    bitmap = null
-                                }
-                                bitmap?.recycle()
-                                bitmap = null
+                                    thumbnail.setImageBitmap(decodedBitmap)
+                                } else decodedBitmap?.recycle()
                             }
                         } catch (_: Exception) {
                             // Keep the neutral placeholder only when the encrypted source cannot be decoded.
                         } finally {
-                            bitmap?.recycle()
                             previewFile?.delete()
                         }
                     }
