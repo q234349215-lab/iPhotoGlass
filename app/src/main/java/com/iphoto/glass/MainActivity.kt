@@ -1895,7 +1895,7 @@ class MainActivity : FragmentActivity() {
                 val currentItem = images[position]
                 image.contentDescription = "照片缩略图：${currentItem.name}"
                 image.tooltipText = currentItem.name
-                Glide.with(image).load(currentItem.uri).override(dp(58), dp(58)).centerCrop().dontAnimate().thumbnail(0.15f).into(image)
+                Glide.with(image).load(currentItem.uri).override(dp(52), dp(52)).centerCrop().dontAnimate().thumbnail(0.15f).into(image)
                 image.alpha = if (position == index) 1f else 0.58f
                 image.background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(Color.TRANSPARENT)
