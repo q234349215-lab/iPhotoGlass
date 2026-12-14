@@ -1185,6 +1185,10 @@ class MainActivity : FragmentActivity() {
                     val item = row.item
                     val cellSize = resources.displayMetrics.widthPixels / columns
                     h.frame.layoutParams = h.frame.layoutParams.apply { width = cellSize; height = cellSize }
+                    h.photo.scaleX = 1f
+                    h.photo.scaleY = 1f
+                    h.photo.translationX = 0f
+                    h.photo.translationY = 0f
                     h.photo.contentDescription = (if (item.isVideo) "视频：" else "照片：") + item.name
                     h.frame.contentDescription = h.photo.contentDescription
                     Glide.with(h.photo).load(item.uri).centerCrop().thumbnail(0.12f).into(h.photo)
