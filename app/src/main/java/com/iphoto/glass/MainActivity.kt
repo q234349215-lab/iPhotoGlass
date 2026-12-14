@@ -1670,6 +1670,7 @@ class MainActivity : FragmentActivity() {
         var rotation = 0f
         var brightness = 0
         var contrast = 100
+        var saturation = 100
         val filterNames = listOf("原色", "鲜明", "黑白", "暖色", "冷色", "复古")
         var filterIndex = 0
         val cropRatios = listOf<Pair<String, Float?>>(
@@ -1712,10 +1713,14 @@ class MainActivity : FragmentActivity() {
         val brightnessBar = SeekBar(this).apply { max = 200; progress = 100 }
         val contrastLabel = text("对比度：100%", 13f, ink, true)
         val contrastBar = SeekBar(this).apply { max = 200; progress = 100 }
+        val saturationLabel = text("饱和度：100%", 13f, ink, true)
+        val saturationBar = SeekBar(this).apply { max = 200; progress = 100 }
         editor.addView(brightnessLabel)
         editor.addView(brightnessBar, LinearLayout.LayoutParams(-1, dp(36)))
         editor.addView(contrastLabel)
         editor.addView(contrastBar, LinearLayout.LayoutParams(-1, dp(36)))
+        editor.addView(saturationLabel)
+        editor.addView(saturationBar, LinearLayout.LayoutParams(-1, dp(36)))
         fun colorMatrix(bright: Int, contrastPercent: Int): android.graphics.ColorMatrix {
             val scale = contrastPercent / 100f
             val offset = 128f * (1f - scale) + bright.toFloat()
@@ -1737,15 +1742,17 @@ class MainActivity : FragmentActivity() {
             }
             return android.graphics.ColorMatrix(matrix)
         }
-        fun combinedColorMatrix(bright: Int, contrastPercent: Int, selectedFilter: Int): android.graphics.ColorMatrix {
+        fun combinedColorMatrix(bright: Int, contrastPercent: Int, saturationPercent: Int, selectedFilter: Int): android.graphics.ColorMatrix {
             return android.graphics.ColorMatrix(colorMatrix(bright, contrastPercent)).apply {
                 postConcat(filterColorMatrix(selectedFilter))
+                postConcat(android.graphics.ColorMatrix().apply { setSaturation(saturationPercent / 100f) })
             }
         }
         fun updatePreview() {
             brightnessLabel.text = "亮度：${brightness}"
             contrastLabel.text = "对比度：${contrast}%"
-            image.colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, filterIndex))
+            saturationLabel.text = "饱和度：${saturation}%"
+            image.colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
         }
         filterButton.setOnClickListener {
             filterIndex = (filterIndex + 1) % filterNames.size
@@ -1762,11 +1769,17 @@ class MainActivity : FragmentActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+        saturationBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { saturation = progress; updatePreview() }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
         updatePreview()
         resetButton.setOnClickListener {
             rotation = 0f
             brightness = 0
             contrast = 100
+            saturation = 100
             filterIndex = 0
             cropIndex = 0
             image.rotation = 0f
@@ -1776,6 +1789,7 @@ class MainActivity : FragmentActivity() {
             filterButton.text = "滤镜：原色"
             brightnessBar.progress = 100
             contrastBar.progress = 100
+            saturationBar.progress = 100
             updatePreview()
             Toast.makeText(this, "已重置全部编辑调整", Toast.LENGTH_SHORT).show()
         }
@@ -1793,6 +1807,7 @@ class MainActivity : FragmentActivity() {
                 val saveRotation = rotation
                 val saveBrightness = brightness
                 val saveContrast = contrast
+                val saveSaturation = saturation
                 val saveFilter = filterIndex
                 val saveCropRect = cropOverlay.normalizedCropRect()
                 mediaExecutor.execute {
@@ -1807,11 +1822,11 @@ class MainActivity : FragmentActivity() {
                             ?: throw IllegalStateException("无法读取原始照片")
                         source = try { applyExifOrientation(decodedOriginal, exifOrientation) } catch (e: Exception) { decodedOriginal }
                         if (source !== decodedOriginal && !decodedOriginal.isRecycled) decodedOriginal.recycle()
-                        val base = if (saveBrightness != 0 || saveContrast != 100 || saveFilter != 0) {
+                        val base = if (saveBrightness != 0 || saveContrast != 100 || saveSaturation != 100 || saveFilter != 0) {
                             android.graphics.Bitmap.createBitmap(source!!.width, source!!.height, android.graphics.Bitmap.Config.ARGB_8888).also { destination ->
                                 val canvas = android.graphics.Canvas(destination)
                                 val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
-                                    colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(saveBrightness, saveContrast, saveFilter))
+                                    colorFilter = android.graphics.ColorMatrixColorFilter(combinedColorMatrix(saveBrightness, saveContrast, saveSaturation, saveFilter))
                                 }
                                 canvas.drawBitmap(source!!, 0f, 0f, paint)
                                 adjusted = destination
