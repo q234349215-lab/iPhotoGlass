@@ -1353,11 +1353,14 @@ class MainActivity : FragmentActivity() {
                     background = glassSurface(dp(26).toFloat(), false)
                     setPadding(dp(8), dp(8), dp(8), dp(8))
                 }
-                listOf("分享", "收藏", "信息", "编辑", "更多").forEach { label ->
+                val videoActions = if (page == Page.HIDDEN) listOf("恢复", "关闭") else listOf("分享", "收藏", "信息", "编辑", "更多")
+                videoActions.forEach { label ->
                     videoFooter.addView(text(label, 12f, Color.WHITE, true).apply {
                         gravity = Gravity.CENTER
                         setOnClickListener {
                             when (label) {
+                                "恢复" -> { onRestore?.invoke(); activeViewerDialog?.dismiss() }
+                                "关闭" -> activeViewerDialog?.dismiss()
                                 "分享" -> {
                                     val share = Intent(Intent.ACTION_SEND).apply {
                                         type = contentResolver.getType(item.uri) ?: "video/*"
