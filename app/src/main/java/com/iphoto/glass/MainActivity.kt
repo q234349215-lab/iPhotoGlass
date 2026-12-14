@@ -534,10 +534,39 @@ class MainActivity : FragmentActivity() {
                         name.contains("screenshot") || name.contains("screen_shot") || name.contains("截屏") || name.contains("屏幕截图") ||
                             bucket.contains("screenshot") || bucket.contains("截屏") || bucket.contains("屏幕截图")
                     }
-                    Page.SEARCH -> allItems.filter { it.name.contains(queryText, true) || it.bucket.contains(queryText, true) }
+                    Page.SEARCH -> allItems.filter { matchesSearchQuery(it, queryText) }
                     else -> allItems
                 }
                 showGrid(filtered)
+            }
+        }
+    }
+
+    private fun matchesSearchQuery(item: MediaItem, rawQuery: String): Boolean {
+        val query = rawQuery.trim().lowercase(Locale.ROOT)
+        if (query.isEmpty()) return true
+
+        val dateText = if (item.date > 0L) {
+            SimpleDateFormat("yyyy MM dd yyyy年M月 M月 d日 yyyy-MM yyyy/MM", Locale.getDefault())
+                .format(Date(item.date * 1000L)).lowercase(Locale.ROOT)
+        } else ""
+        val isStarred = isFavorite(item.uri)
+        val typeWords = if (item.isVideo) {
+            "视频 video videos movie movies 影片 录像"
+        } else {
+            "照片 图片 photo photos image images picture pictures"
+        }
+        val favoriteWords = if (isStarred) "收藏 喜欢 favorite favorites starred" else ""
+        val searchable = listOf(item.name, item.bucket, dateText, typeWords, favoriteWords)
+            .joinToString(" ").lowercase(Locale.ROOT)
+
+        val terms = query.split(Regex("\\s+")).filter { it.isNotBlank() }
+        return terms.all { term ->
+            when (term) {
+                "视频", "video", "videos", "movie", "movies", "影片", "录像" -> item.isVideo
+                "照片", "图片", "photo", "photos", "image", "images", "picture", "pictures" -> !item.isVideo
+                "收藏", "喜欢", "favorite", "favorites", "starred" -> isStarred
+                else -> searchable.contains(term)
             }
         }
     }
@@ -1204,7 +1233,7 @@ class MainActivity : FragmentActivity() {
             Page.ALBUM_DETAIL -> selectedAlbumItems
             Page.RECENTLY_DELETED -> recentlyDeletedItems
             Page.FAVORITES -> allItems.filter { isFavorite(it.uri) }
-            Page.SEARCH -> allItems.filter { it.name.contains(queryText, true) || it.bucket.contains(queryText, true) }
+            Page.SEARCH -> allItems.filter { matchesSearchQuery(it, queryText) }
             Page.VIDEOS -> allItems.filter { it.isVideo }
             Page.SCREENSHOTS -> allItems.filter { media ->
                 val name = media.name.lowercase(Locale.ROOT)
