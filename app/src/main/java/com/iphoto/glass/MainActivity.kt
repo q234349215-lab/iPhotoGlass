@@ -920,6 +920,7 @@ class MainActivity : FragmentActivity() {
             bar.addView(text("已选 ${selectedItems.size} 项", 14f, ink, true), LinearLayout.LayoutParams(0, dp(44), 1f))
             fun action(label: String, click: () -> Unit) { bar.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(blue); gravity = Gravity.CENTER; setPadding(dp(5), dp(8), dp(5), dp(8)); setOnClickListener { click() } }) }
             action("全选") { selectedItems.clear(); selectedItems.addAll(items.map { it.uri }); renderPage() }
+            action("反选") { items.forEach { if (!selectedItems.add(it.uri)) selectedItems.remove(it.uri) }; renderPage() }
             if (page == Page.RECENTLY_DELETED) {
                 action("恢复") { restoreSelected() }
                 action("永久删除") { permanentlyDeleteSelected() }
