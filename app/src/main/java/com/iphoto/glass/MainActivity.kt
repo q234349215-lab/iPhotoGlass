@@ -2003,7 +2003,7 @@ class MainActivity : FragmentActivity() {
         val cropButton = Button(this).apply { text = "裁剪比例：原始" }
         controls.addView(cropButton, LinearLayout.LayoutParams(-1, dp(44)))
         var showingOriginal = false
-        val compareButton = Button(this).apply { text = "按住/点击查看原图" }
+        val compareButton = Button(this).apply { text = "按住查看原图" }
         controls.addView(compareButton, LinearLayout.LayoutParams(-1, dp(40)))
         val historyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val undoButton = Button(this).apply { text = "撤销"; isEnabled = false }
