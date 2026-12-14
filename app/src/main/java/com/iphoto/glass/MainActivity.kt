@@ -1041,8 +1041,7 @@ class MainActivity : FragmentActivity() {
                 accumulatedScale = 1f
                 startColumns = columns
                 recycler.animate().cancel()
-                recycler.pivotX = detector.focusX
-                recycler.pivotY = detector.focusY
+                lastAppliedColumns = columns
                 return true
             }
             private var lastAppliedColumns = columns
@@ -1056,19 +1055,34 @@ class MainActivity : FragmentActivity() {
                     val cellSize = resources.displayMetrics.widthPixels / nextColumns - dp(2)
                     for (index in 0 until recycler.childCount) {
                         val child = recycler.getChildAt(index)
-                        if (child is FrameLayout && child.layoutParams != null &&
-                            recycler.getChildAdapterPosition(child) != RecyclerView.NO_POSITION) {
+                        if (child is FrameLayout && recycler.getChildAdapterPosition(child) != RecyclerView.NO_POSITION) {
                             child.layoutParams = child.layoutParams.apply { width = cellSize; height = cellSize }
                         }
                     }
                     recycler.requestLayout()
                 }
+                // Scale each visible tile around the two-finger focal point. This keeps
+                // the gesture continuous without scaling the RecyclerView's composited layer.
+                val tileScale = (accumulatedScale * nextColumns.toFloat() / startColumns.toFloat()).coerceIn(0.72f, 1.35f)
+                for (index in 0 until recycler.childCount) {
+                    val child = recycler.getChildAt(index)
+                    if (child is FrameLayout && recycler.getChildAdapterPosition(child) != RecyclerView.NO_POSITION) {
+                        child.pivotX = (detector.focusX - child.left).coerceIn(0f, child.width.toFloat())
+                        child.pivotY = (detector.focusY - child.top).coerceIn(0f, child.height.toFloat())
+                        child.scaleX = tileScale
+                        child.scaleY = tileScale
+                    }
+                }
                 return true
             }
             override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
-                recycler.scaleX = 1f
-                recycler.scaleY = 1f
-                recycler.invalidate()
+                for (index in 0 until recycler.childCount) {
+                    val child = recycler.getChildAt(index)
+                    if (child is FrameLayout) {
+                        child.animate().scaleX(1f).scaleY(1f).setDuration(170L)
+                            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                    }
+                }
             }
         })
         // Keep decoded thumbnails and holders warm while changing grid density.
