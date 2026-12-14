@@ -2147,7 +2147,8 @@ class MainActivity : FragmentActivity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(controls, ViewGroup.LayoutParams(-1, -2))
         }
-        editor.addView(controlsScroll, LinearLayout.LayoutParams(-1, dp(250)))
+        val controlsHeight = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) dp(150) else dp(250)
+        editor.addView(controlsScroll, LinearLayout.LayoutParams(-1, controlsHeight))
         val dialog = AlertDialog.Builder(this).setTitle("编辑照片").setView(editor)
             .setNegativeButton("取消", null).setNeutralButton("旋转 90°", null)
             .setPositiveButton("保存编辑副本", null).create()
