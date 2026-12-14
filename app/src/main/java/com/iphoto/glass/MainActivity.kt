@@ -1696,7 +1696,7 @@ class MainActivity : FragmentActivity() {
         if (images.isEmpty()) return
         var index = images.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
         val photo = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.MATRIX
             setBackgroundColor(Color.BLACK)
             isClickable = true
         }
@@ -1846,6 +1846,7 @@ class MainActivity : FragmentActivity() {
                 .placeholder(android.graphics.drawable.ColorDrawable(Color.BLACK))
                 .error(android.graphics.drawable.ColorDrawable(Color.BLACK))
                 .into(photo)
+            photo.post { applyPhotoMatrix() }
             filename.text = current.name
             dateInfo.text = SimpleDateFormat("yyyy年M月d日  HH:mm", Locale.CHINA).format(Date(current.date * 1000L))
             counter.text = "${index + 1} / ${images.size}"
@@ -2026,28 +2027,26 @@ class MainActivity : FragmentActivity() {
 
             override fun onDoubleTap(event: MotionEvent): Boolean {
                 photo.animate().cancel()
-                val currentScale = photo.scaleX.coerceAtLeast(1f)
-                val targetScale = if (currentScale > 1.05f) 1f else 2.5f
-                val targetX: Float
-                val targetY: Float
-                if (targetScale <= 1f) {
-                    targetX = 0f
-                    targetY = 0f
-                } else {
-                    val centerX = photo.width / 2f
-                    val centerY = photo.height / 2f
-                    targetX = photo.translationX + (event.x - centerX - photo.translationX) *
-                        (1f - targetScale / currentScale)
-                    targetY = photo.translationY + (event.y - centerY - photo.translationY) *
-                        (1f - targetScale / currentScale)
+                val startZoom = photoZoom
+                val startPanX = photoPanX
+                val startPanY = photoPanY
+                val targetZoom = if (startZoom > 1.05f) 1f else 2.5f
+                val centerX = photo.width / 2f
+                val centerY = photo.height / 2f
+                val targetPanX = if (targetZoom <= 1f) 0f else startPanX + (event.x - centerX - startPanX) * (1f - targetZoom / startZoom)
+                val targetPanY = if (targetZoom <= 1f) 0f else startPanY + (event.y - centerY - startPanY) * (1f - targetZoom / startZoom)
+                android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 190L
+                    interpolator = android.view.animation.DecelerateInterpolator(1.25f)
+                    addUpdateListener { animator ->
+                        val fraction = animator.animatedValue as Float
+                        photoZoom = startZoom + (targetZoom - startZoom) * fraction
+                        photoPanX = startPanX + (targetPanX - startPanX) * fraction
+                        photoPanY = startPanY + (targetPanY - startPanY) * fraction
+                        applyPhotoMatrix()
+                    }
+                    start()
                 }
-                photo.animate()
-                    .scaleX(targetScale).scaleY(targetScale)
-                    .translationX(targetX).translationY(targetY)
-                    .setDuration(190)
-                    .withEndAction {
-                        if (targetScale <= 1f) resetTransform() else clampPhotoPan()
-                    }.start()
                 return true
             }
         })
