@@ -3064,6 +3064,8 @@ class MainActivity : FragmentActivity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroller.addView(list, FrameLayout.LayoutParams(-1, -2))
         content.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
+        val files = vaultDir().listFiles()?.filter(VaultStoragePolicy::isEncryptedVaultFile)?.sortedByDescending { it.lastModified() } ?: emptyList()
+        selectedVaultFiles.retainAll(files.toSet())
         if (selectingVault) {
             val selectionBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -3098,8 +3100,6 @@ class MainActivity : FragmentActivity() {
         list.addView(changePin, LinearLayout.LayoutParams(-1, dp(44)).apply {
             setMargins(dp(16), 0, dp(16), dp(12))
         })
-        val files = vaultDir().listFiles()?.filter(VaultStoragePolicy::isEncryptedVaultFile)?.sortedByDescending { it.lastModified() } ?: emptyList()
-        selectedVaultFiles.retainAll(files.toSet())
         subtitle.text = "${files.size} 个已加密项目 · 正在读取项目类型…"
         if (files.isEmpty()) {
             subtitle.text = "0 个已加密项目 · 仅保存在本机"
