@@ -1701,24 +1701,9 @@ class MainActivity : FragmentActivity() {
         editor.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f))
         val cropButton = Button(this).apply { text = "裁剪比例：原始" }
         editor.addView(cropButton, LinearLayout.LayoutParams(-1, dp(44)))
-        cropButton.setOnClickListener {
-            cropIndex = (cropIndex + 1) % cropRatios.size
-            val (label, ratio) = cropRatios[cropIndex]
-            cropButton.text = "裁剪比例：$label"
-            cropOverlay.setCropRatio(ratio)
-            image.setImageBitmap(bitmap)
-            image.scaleType = ImageView.ScaleType.FIT_CENTER
-            recordEdit()
-        }
         var showingOriginal = false
         val compareButton = Button(this).apply { text = "按住/点击查看原图" }
         editor.addView(compareButton, LinearLayout.LayoutParams(-1, dp(40)))
-        compareButton.setOnClickListener {
-            showingOriginal = !showingOriginal
-            image.colorFilter = if (showingOriginal) null else android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
-            cropOverlay.visibility = if (showingOriginal) View.INVISIBLE else View.VISIBLE
-            compareButton.text = if (showingOriginal) "返回编辑效果" else "查看原图"
-        }
         val historyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val undoButton = Button(this).apply { text = "撤销"; isEnabled = false }
         val redoButton = Button(this).apply { text = "重做"; isEnabled = false }
@@ -1767,6 +1752,21 @@ class MainActivity : FragmentActivity() {
                 postConcat(filterColorMatrix(selectedFilter))
                 postConcat(android.graphics.ColorMatrix().apply { setSaturation(saturationPercent / 100f) })
             }
+        }
+        cropButton.setOnClickListener {
+            cropIndex = (cropIndex + 1) % cropRatios.size
+            val (label, ratio) = cropRatios[cropIndex]
+            cropButton.text = "裁剪比例：$label"
+            cropOverlay.setCropRatio(ratio)
+            image.setImageBitmap(bitmap)
+            image.scaleType = ImageView.ScaleType.FIT_CENTER
+            recordEdit()
+        }
+        compareButton.setOnClickListener {
+            showingOriginal = !showingOriginal
+            image.colorFilter = if (showingOriginal) null else android.graphics.ColorMatrixColorFilter(combinedColorMatrix(brightness, contrast, saturation, filterIndex))
+            cropOverlay.visibility = if (showingOriginal) View.INVISIBLE else View.VISIBLE
+            compareButton.text = if (showingOriginal) "返回编辑效果" else "查看原图"
         }
         fun updatePreview() {
             brightnessLabel.text = "亮度：${brightness}"
