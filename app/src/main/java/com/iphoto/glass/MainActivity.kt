@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.widget.*
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -260,14 +261,6 @@ class MainActivity : FragmentActivity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         shell.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(shell, FrameLayout.LayoutParams(-1, -1))
-        // Respect the real status-bar inset on edge-to-edge Android 15+ devices.
-        // Keep the header below system icons instead of drawing the title underneath them.
-        root.setOnApplyWindowInsetsListener { _, insets ->
-            val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-            header.setPadding(dp(20), topInset + dp(10), dp(20), dp(6))
-            insets
-        }
-        root.requestApplyInsets()
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -307,7 +300,16 @@ class MainActivity : FragmentActivity() {
             navItems[target] = b
             nav.addView(b)
         }
+        // Keep every page clear of Android status/navigation bars on Android 10–15.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            header.setPadding(dp(20), bars.top + dp(10), dp(20), dp(6))
+            view.setPadding(0, 0, 0, bars.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
         val glassDialog = android.app.Dialog(this, R.style.NavGlassDialog).apply {
             setContentView(nav, FrameLayout.LayoutParams(-1, dp(68), Gravity.CENTER))
             setCancelable(false)
