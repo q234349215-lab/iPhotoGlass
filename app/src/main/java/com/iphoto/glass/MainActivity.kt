@@ -1436,12 +1436,12 @@ class MainActivity : FragmentActivity() {
                 })
                 // Keep only the close affordance visible at rest. The auxiliary
                 // controls follow the native player controller's auto-hide state.
-                playerView.setControllerVisibilityListener { visibility ->
+                playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility: Int ->
                     val controlsVisible = visibility == View.VISIBLE
                     more.visibility = if (controlsVisible) View.VISIBLE else View.GONE
                     speed.visibility = if (controlsVisible) View.VISIBLE else View.GONE
                     repeat.visibility = if (controlsVisible) View.VISIBLE else View.GONE
-                }
+                })
                 val dialog = immersiveDialog(frame)
                 activeViewerDialog = dialog
                 close.setOnClickListener { dialog.dismiss() }
