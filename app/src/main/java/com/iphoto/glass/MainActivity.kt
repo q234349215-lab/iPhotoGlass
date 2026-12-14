@@ -1113,6 +1113,20 @@ class MainActivity : FragmentActivity() {
             return PhotoHolder(frame, photo)
         }
 
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+            if (payloads.contains("grid_density")) {
+                if (holder is PhotoHolder) {
+                    val cellSize = resources.displayMetrics.widthPixels / columns - dp(2)
+                    holder.frame.layoutParams = holder.frame.layoutParams.apply {
+                        width = cellSize
+                        height = cellSize
+                    }
+                }
+                return
+            }
+            onBindViewHolder(holder, position)
+        }
+
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (val row = rows[position]) {
                 is GridRow.Header -> (holder.itemView as TextView).text = row.label
