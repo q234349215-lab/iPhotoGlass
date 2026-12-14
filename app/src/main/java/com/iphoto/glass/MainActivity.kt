@@ -1237,7 +1237,8 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / maxMusicVolume
                             }
-                            true
+                            // Let PlayerView and its controller receive ordinary taps and seek-bar drags.
+                            false
                         }
                         MotionEvent.ACTION_MOVE -> {
                             val dx = event.x - gestureDownX
@@ -1260,18 +1261,19 @@ class MainActivity : FragmentActivity() {
                                     gestureIndicator.contentDescription = "媒体音量 $percent%"
                                 }
                                 gestureIndicator.visibility = View.VISIBLE
-                            }
-                            true
+                                true
+                            } else false
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            if (gestureActive) {
+                            val consumed = gestureActive
+                            if (consumed) {
                                 gestureIndicator.visibility = View.GONE
                                 gestureActive = false
                                 gestureMode = 0
                             }
-                            true
+                            consumed
                         }
-                        else -> true
+                        else -> gestureActive
                     }
                 }
                 val close = text("×", 34f, Color.WHITE).apply {
