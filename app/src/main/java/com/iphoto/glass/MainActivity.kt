@@ -3145,7 +3145,10 @@ class MainActivity : FragmentActivity() {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(dp(10), dp(9), dp(12), dp(9))
-                        background = rounded(Color.WHITE, dp(16).toFloat())
+                        background = rounded(
+                            if (selectedVaultFiles.contains(file)) Color.rgb(231, 241, 255) else Color.WHITE,
+                            dp(16).toFloat()
+                        )
                         setOnClickListener {
                             if (selectingVault) {
                                 if (!selectedVaultFiles.add(file)) selectedVaultFiles.remove(file)
