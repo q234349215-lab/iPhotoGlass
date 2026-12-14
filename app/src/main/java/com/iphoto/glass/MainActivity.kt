@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.ClipData
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import androidx.exifinterface.media.ExifInterface
 import android.graphics.Color
 import android.net.Uri
@@ -38,12 +39,15 @@ import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TimeBar
 import com.bumptech.glide.Glide
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -1220,6 +1224,88 @@ class MainActivity : FragmentActivity() {
                     elevation = dp(8).toFloat()
                 }
                 frame.addView(gestureIndicator, FrameLayout.LayoutParams(-2, dp(54), Gravity.CENTER))
+
+                // Show an actual video frame above the timeline while the user scrubs.
+                val previewImage = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(Color.rgb(35, 35, 40))
+                }
+                val previewTime = text("0:00", 12f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                }
+                val previewCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = rounded(Color.argb(220, 24, 24, 28), dp(12).toFloat())
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    visibility = View.GONE
+                    elevation = dp(12).toFloat()
+                    addView(previewImage, LinearLayout.LayoutParams(dp(144), dp(81)))
+                    addView(previewTime, LinearLayout.LayoutParams(-1, -2))
+                }
+                frame.addView(previewCard, FrameLayout.LayoutParams(dp(152), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                    bottomMargin = dp(104)
+                })
+                val previewActive = AtomicBoolean(false)
+                val previewGeneration = AtomicLong(0L)
+                val latestPreviewPosition = AtomicLong(0L)
+                val previewExecutor = Executors.newSingleThreadExecutor()
+                val progressBar = playerView.findViewById<TimeBar?>(androidx.media3.ui.R.id.exo_progress)
+                progressBar?.addListener(object : TimeBar.OnScrubListener {
+                    override fun onScrubStart(timeBar: TimeBar, position: Long) {
+                        previewActive.set(true)
+                        val generation = previewGeneration.incrementAndGet()
+                        latestPreviewPosition.set(position)
+                        previewCard.visibility = View.VISIBLE
+                        previewExecutor.execute {
+                            val retriever = MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(this@MainActivity, item.uri)
+                                var lastPosition = -1L
+                                while (previewActive.get() && previewGeneration.get() == generation) {
+                                    val requested = latestPreviewPosition.get()
+                                    if (requested == lastPosition) {
+                                        Thread.sleep(35)
+                                        continue
+                                    }
+                                    val bitmap = retriever.getFrameAtTime(
+                                        requested.coerceAtLeast(0L) * 1000L,
+                                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                                    )
+                                    lastPosition = requested
+                                    if (bitmap != null) {
+                                        runOnUiThread {
+                                            if (previewActive.get() && previewGeneration.get() == generation && !isFinishing && !isDestroyed) {
+                                                previewImage.setImageBitmap(bitmap)
+                                            } else {
+                                                bitmap.recycle()
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch (_: Exception) {
+                                // Some protected or unusual video formats do not expose preview frames.
+                            } finally {
+                                try { retriever.release() } catch (_: Exception) {}
+                            }
+                        }
+                    }
+
+                    override fun onScrubMove(timeBar: TimeBar, position: Long) {
+                        latestPreviewPosition.set(position)
+                        val seconds = (position / 1000L).coerceAtLeast(0L)
+                        previewTime.text = String.format(Locale.ROOT, "%d:%02d", seconds / 60L, seconds % 60L)
+                    }
+
+                    override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+                        previewActive.set(false)
+                        previewGeneration.incrementAndGet()
+                        previewCard.visibility = View.GONE
+                        previewImage.setImageDrawable(null)
+                    }
+                })
+
                 var gestureDownX = 0f
                 var gestureDownY = 0f
                 var gestureStartValue = 0f
@@ -1353,6 +1439,10 @@ class MainActivity : FragmentActivity() {
                 close.setOnClickListener { dialog.dismiss() }
                 dialog.setOnDismissListener {
                     if (activeViewerDialog === dialog) activeViewerDialog = null
+                    previewActive.set(false)
+                    previewGeneration.incrementAndGet()
+                    previewExecutor.shutdownNow()
+                    previewImage.setImageDrawable(null)
                     playerView.player = null
                     player.release()
                 }
