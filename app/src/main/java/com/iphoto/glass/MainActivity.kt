@@ -1682,11 +1682,11 @@ class MainActivity : FragmentActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             gravity = Gravity.CENTER
         }
-        overlay.addView(filename, FrameLayout.LayoutParams(0, dp(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            leftMargin = dp(76); rightMargin = dp(76); topMargin = dp(25)
+        overlay.addView(filename, FrameLayout.LayoutParams(0, dp(32), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            leftMargin = dp(76); rightMargin = dp(76); topMargin = dp(18)
         })
         val dateInfo = text("", 11f, Color.argb(220, 255, 255, 255)).apply { gravity = Gravity.CENTER; maxLines = 1 }
-        overlay.addView(dateInfo, FrameLayout.LayoutParams(-1, dp(20), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(67) })
+        overlay.addView(dateInfo, FrameLayout.LayoutParams(-1, dp(20), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(50) })
         val close = text("×", 32f, Color.WHITE).apply {
             gravity = Gravity.CENTER
             background = rounded(Color.argb(125, 55, 55, 60), dp(25).toFloat())
@@ -1887,7 +1887,7 @@ class MainActivity : FragmentActivity() {
             (close.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); close.layoutParams = it }
             (more.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); more.layoutParams = it }
             (filename.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); filename.layoutParams = it }
-            (dateInfo.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(54); dateInfo.layoutParams = it }
+            (dateInfo.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(46); dateInfo.layoutParams = it }
             (photo.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(88); photo.layoutParams = it }
             (bottomPanel.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = bars.bottom; bottomPanel.layoutParams = it }
             insets
