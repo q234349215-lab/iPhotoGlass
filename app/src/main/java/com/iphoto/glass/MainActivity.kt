@@ -3149,7 +3149,8 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 inserted = contentResolver.insert(collection, values) ?: throw java.io.IOException("无法创建相册项目")
-                val copiedBytes = contentResolver.openOutputStream(inserted!!, "w")?.use { output ->
+                var copiedBytes = 0L
+                contentResolver.openOutputStream(inserted!!, "w")?.use { output ->
                     temp.inputStream().buffered().use { input ->
                         val buffer = ByteArray(64 * 1024)
                         try {
@@ -3161,6 +3162,7 @@ class MainActivity : FragmentActivity() {
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 output.write(buffer, 0, count)
+                                copiedBytes += count
                             }
                             output.flush()
                         } finally {
