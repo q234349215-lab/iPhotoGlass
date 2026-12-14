@@ -1488,6 +1488,7 @@ class MainActivity : FragmentActivity() {
                 })
                 ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
                     val bars = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
+                    (previewCard.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = bars.bottom + dp(104); previewCard.layoutParams = it }
                     (close.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); close.layoutParams = it }
                     (more.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(12); more.layoutParams = it }
                     (speed.layoutParams as? FrameLayout.LayoutParams)?.let { it.topMargin = bars.top + dp(16); speed.layoutParams = it }
