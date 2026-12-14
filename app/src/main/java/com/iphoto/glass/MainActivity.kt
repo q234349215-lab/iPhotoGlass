@@ -816,7 +816,8 @@ class MainActivity : FragmentActivity() {
         groups.forEach { (name, items) ->
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = rounded(Color.rgb(246,246,250), dp(16).toFloat())
+                background = rounded(Color.WHITE, dp(17).toFloat())
+                elevation = dp(2).toFloat()
                 clipToOutline = true
                 setOnClickListener {
                     selectedAlbumName = name.ifBlank { "未命名相簿" }
@@ -828,14 +829,14 @@ class MainActivity : FragmentActivity() {
                 }
             }
             val cover = preview(items.first().uri, -1, dp(142))
-            cover.layoutParams = LinearLayout.LayoutParams(-1, dp(142))
+            cover.layoutParams = LinearLayout.LayoutParams(-1, dp(148))
             tile.addView(cover)
             val labels = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(11), dp(9), dp(8), dp(11))
+                setPadding(dp(12), dp(10), dp(10), dp(12))
             }
-            labels.addView(text(name.ifBlank { "未命名相簿" }, 15f, ink, true))
-            labels.addView(text("${items.size} 张照片和视频", 12f, muted))
+            labels.addView(text(name.ifBlank { "未命名相簿" }, 15f, ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            labels.addView(text("${items.size} 张照片和视频", 12f, muted).apply { setPadding(0, dp(3), 0, 0) })
             tile.addView(labels)
             val params = GridLayout.LayoutParams().apply {
                 width = 0; height = -2
@@ -855,7 +856,8 @@ class MainActivity : FragmentActivity() {
                 val members = uriStrings.mapNotNull { uriText -> allItems.firstOrNull { it.uri.toString() == uriText } }
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = rounded(Color.rgb(246, 246, 250), dp(16).toFloat())
+                    background = rounded(Color.WHITE, dp(17).toFloat())
+                    elevation = dp(2).toFloat()
                     clipToOutline = true
                     setOnClickListener {
                         selectedAlbumName = name
@@ -930,8 +932,8 @@ class MainActivity : FragmentActivity() {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(11), dp(9), dp(8), dp(11))
                 }
-                labels.addView(text(name, 15f, ink, true))
-                labels.addView(text("${members.size} 个项目", 12f, muted))
+                labels.addView(text(name, 15f, ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                labels.addView(text("${members.size} 个项目", 12f, muted).apply { setPadding(0, dp(3), 0, 0) })
                 tile.addView(labels)
                 customGrid.addView(tile, GridLayout.LayoutParams().apply {
                     width = 0; height = -2
