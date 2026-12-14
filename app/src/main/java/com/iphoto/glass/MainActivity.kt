@@ -1062,6 +1062,8 @@ class MainActivity : FragmentActivity() {
                 if (targetColumns != columns) {
                     columns = targetColumns
                     gridLayout.spanCount = targetColumns
+                    // Payload updates only cell bounds; Glide keeps the decoded image cache.
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
                     recycler.requestLayout()
                 }
             }
