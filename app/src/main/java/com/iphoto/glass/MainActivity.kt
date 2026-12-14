@@ -99,8 +99,6 @@ class MainActivity : FragmentActivity() {
     private var mediaRefreshGeneration = 0L
     private var vaultNeedsReauth = false
     private var returnedFromBackground = false
-    private var appLockNeedsAuth = false
-    private var appLockPromptActive = false
 
     private fun cleanupSensitiveTempFiles() {
         cacheDir.listFiles()?.filter {
@@ -114,7 +112,6 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cleanupSensitiveTempFiles()
-        appLockNeedsAuth = prefs.getBoolean("app_lock_enabled", false)
         buildShell()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -161,25 +158,11 @@ class MainActivity : FragmentActivity() {
         if (page == Page.HIDDEN && vaultNeedsReauth) {
             vaultNeedsReauth = false
             authenticateVault { renderPage() }
-        } else if (appLockNeedsAuth && prefs.getBoolean("app_lock_enabled", false) && !appLockPromptActive) {
-            appLockPromptActive = true
-            authenticateVault {
-                appLockNeedsAuth = false
-                appLockPromptActive = false
-                content.alpha = 1f
-                renderPage()
-            }
-            // A cancelled biometric prompt can be retried the next time the app resumes.
-            window.decorView.postDelayed({ appLockPromptActive = false }, 1200)
         }
     }
 
     override fun onStop() {
         returnedFromBackground = true
-        if (prefs.getBoolean("app_lock_enabled", false)) {
-            appLockNeedsAuth = true
-            content.alpha = 0f
-        }
         // Never leave decrypted vault content visible after the app is backgrounded.
         if (page == Page.HIDDEN) {
             vaultNeedsReauth = true
@@ -307,8 +290,8 @@ class MainActivity : FragmentActivity() {
             val b = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(0, dp(5), 0, dp(5))
-                background = if (active) glassSurface(dp(25).toFloat(), true) else rippleSurface(dp(25).toFloat())
+                setPadding(0, dp(4), 0, dp(3))
+                background = if (active) rounded(Color.argb(42, 60, 60, 67), dp(18).toFloat()) else rippleSurface(dp(18).toFloat())
                 isClickable = true
                 isFocusable = true
                 contentDescription = label
@@ -316,12 +299,13 @@ class MainActivity : FragmentActivity() {
             b.addView(ImageView(this).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 setImageResource(icon)
-                setColorFilter(if (active) blue else muted)
-                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                setColorFilter(if (active) Color.rgb(0, 92, 210) else Color.rgb(65, 65, 70))
+                layoutParams = LinearLayout.LayoutParams(dp(23), dp(23)).apply { bottomMargin = dp(2) }
+                scaleType = ImageView.ScaleType.FIT_CENTER
             })
-            b.addView(text(label, 10f, if (active) blue else muted, active))
-            b.layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
-                setMargins(dp(2), 0, dp(2), 0)
+            b.addView(text(label, 10f, if (active) Color.rgb(0, 92, 210) else Color.rgb(65, 65, 70), active))
+            b.layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
             }
             b.setOnClickListener { navigate(target) }
             navItems[target] = b
@@ -1059,11 +1043,17 @@ class MainActivity : FragmentActivity() {
                     recycler.post {
                         columns = nextColumns
                         gridLayout.spanCount = columns
-                        adapter.notifyDataSetChanged()
+                        adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
                     }
                 }
             }
         })
+        // Keep decoded thumbnails and holders warm while changing grid density.
+        // Avoid RecyclerView's change animations, which otherwise make pinch zoom feel like
+        // every thumbnail is being reloaded.
+        recycler.setHasFixedSize(true)
+        recycler.setItemViewCacheSize(36)
+        recycler.itemAnimator = null
         recycler.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
             override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
                 gridScaleDetector.onTouchEvent(event)
@@ -2570,39 +2560,17 @@ class MainActivity : FragmentActivity() {
         panel.addView(text("隐私与安全", 13f, muted, true).apply {
             setPadding(0, dp(4), 0, dp(10))
         })
-        val appLock = Switch(this).apply {
-            text = "启动时使用指纹解锁"
-            textSize = 15f
-            setTextColor(ink)
-            isChecked = prefs.getBoolean("app_lock_enabled", false)
-        }
-        panel.addView(appLock, LinearLayout.LayoutParams(-1, dp(52)))
-        panel.addView(text("开启后，应用从后台返回时需要指纹或设备生物识别验证；也可使用隐藏相簿密码作为备用验证。", 12f, muted).apply {
-            setPadding(0, dp(4), 0, dp(12))
+        panel.addView(text("指纹验证仅用于进入隐藏相簿。普通照片、视频和其他页面不会要求应用解锁。", 14f, ink).apply {
+            setPadding(0, 0, 0, dp(14))
         })
-        appLock.setOnCheckedChangeListener { _, enabled ->
-            if (enabled) {
-                if (prefs.getString("pin_hash", null) == null) {
-                    pinDialog(true, "设置应用解锁密码") {
-                        prefs.edit().putBoolean("app_lock_enabled", true).apply()
-                        appLockNeedsAuth = false
-                        Toast.makeText(this, "已开启应用指纹解锁", Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    prefs.edit().putBoolean("app_lock_enabled", true).apply()
-                    Toast.makeText(this, "已开启应用指纹解锁", Toast.LENGTH_SHORT).show()
-                }
-            } else {
-                prefs.edit().putBoolean("app_lock_enabled", false).apply()
-                appLockNeedsAuth = false
-                Toast.makeText(this, "已关闭应用锁", Toast.LENGTH_SHORT).show()
-            }
-        }
+        panel.addView(text("隐藏相簿使用设备生物识别或独立密码保护。", 12f, muted).apply {
+            setPadding(0, 0, 0, dp(8))
+        })
         AlertDialog.Builder(this)
             .setTitle("设置")
             .setView(panel)
             .setPositiveButton("完成", null)
-            .setNeutralButton("修改解锁密码") { _, _ -> changeVaultPin() }
+            .setNeutralButton("修改隐藏相簿密码") { _, _ -> changeVaultPin() }
             .show()
     }
 
