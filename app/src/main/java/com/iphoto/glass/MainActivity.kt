@@ -1028,38 +1028,39 @@ class MainActivity : FragmentActivity() {
         })
         val gridScaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             private var accumulatedScale = 1f
-            private var visualScale = 1f
+            private var startColumns = columns
             override fun onScaleBegin(detector: android.view.ScaleGestureDetector): Boolean {
                 accumulatedScale = 1f
-                visualScale = 1f
+                startColumns = columns
                 recycler.animate().cancel()
                 recycler.pivotX = detector.focusX
                 recycler.pivotY = detector.focusY
                 return true
             }
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                accumulatedScale *= detector.scaleFactor
-                visualScale = (visualScale * detector.scaleFactor).coerceIn(0.78f, 1.28f)
-                // Keep the grid visibly tracking the fingers instead of changing column count only on release.
+                accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.48f, 2.05f)
+                // Continuously resize the entire photo collection under the user's fingers.
                 recycler.pivotX = detector.focusX
                 recycler.pivotY = detector.focusY
-                recycler.scaleX = visualScale
-                recycler.scaleY = visualScale
+                recycler.scaleX = accumulatedScale
+                recycler.scaleY = accumulatedScale
                 return true
             }
             override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
-                val nextColumns = when {
-                    accumulatedScale > 1.12f -> (columns - 1).coerceAtLeast(2)
-                    accumulatedScale < 0.89f -> (columns + 1).coerceAtMost(6)
-                    else -> columns
-                }
+                val nextColumns = Math.round(startColumns / accumulatedScale).toInt().coerceIn(2, 7)
                 if (nextColumns != columns) {
                     columns = nextColumns
                     gridLayout.spanCount = columns
                     adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
                 }
-                recycler.animate().scaleX(1f).scaleY(1f).setDuration(190L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                // Compensate for the new cell dimensions so reflow does not visibly jump.
+                val reflowScale = (accumulatedScale * nextColumns.toFloat() / startColumns.toFloat()).coerceIn(0.72f, 1.38f)
+                recycler.scaleX = reflowScale
+                recycler.scaleY = reflowScale
+                recycler.post {
+                    recycler.animate().scaleX(1f).scaleY(1f).setDuration(260L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                }
             }
         })
         // Keep decoded thumbnails and holders warm while changing grid density.
@@ -3094,32 +3095,68 @@ class MainActivity : FragmentActivity() {
                     // then erase the plaintext file immediately. The vault itself stays encrypted.
                     mediaExecutor.execute {
                         var previewFile: File? = null
+                        var bitmap: Bitmap? = null
                         try {
-                            previewFile = decryptVaultToTemp(file, generation) { }
-                            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            BitmapFactory.decodeFile(previewFile.absolutePath, options)
-                            options.inSampleSize = if (options.outWidth > 0 && options.outHeight > 0) {
-                                var sample = 1
-                                while (options.outWidth / sample > 240 || options.outHeight / sample > 240) sample *= 2
-                                sample
-                            } else 1
-                            options.inJustDecodeBounds = false
-                            val bitmap = BitmapFactory.decodeFile(previewFile.absolutePath, options)
+                            var previewMime = "application/octet-stream"
+                            previewFile = decryptVaultToTemp(file, generation) { previewMime = it }
+                            bitmap = decodeVaultThumbnail(previewFile, previewMime)
                             runOnUiThread {
                                 if (bitmap != null && generation == vaultListGeneration &&
                                     page == Page.HIDDEN && !isFinishing && !isDestroyed && thumbnail.parent != null) {
                                     thumbnail.setImageBitmap(bitmap)
-                                } else bitmap?.recycle()
+                                    bitmap = null
+                                }
+                                bitmap?.recycle()
+                                bitmap = null
                             }
                         } catch (_: Exception) {
-                            // Keep the neutral placeholder for unsupported or damaged media.
+                            // Keep the neutral placeholder only when the encrypted source cannot be decoded.
                         } finally {
+                            bitmap?.recycle()
                             previewFile?.delete()
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun decodeVaultThumbnail(source: File, mime: String): Bitmap? {
+        if (mime.startsWith("video/")) {
+            val retriever = android.media.MediaMetadataRetriever()
+            return try {
+                retriever.setDataSource(source.absolutePath)
+                retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?.let { frame ->
+                        val scale = minOf(240f / frame.width.coerceAtLeast(1), 240f / frame.height.coerceAtLeast(1), 1f)
+                        if (scale < 1f) Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1),
+                            (frame.height * scale).toInt().coerceAtLeast(1), true).also { if (it !== frame) frame.recycle() }
+                        else frame
+                    }
+            } finally {
+                try { retriever.release() } catch (_: Exception) { }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                val sourceImage = android.graphics.ImageDecoder.createSource(source)
+                return android.graphics.ImageDecoder.decodeBitmap(sourceImage) { decoder, info, _ ->
+                    val width = info.size.width.coerceAtLeast(1)
+                    val height = info.size.height.coerceAtLeast(1)
+                    val scale = minOf(240f / width, 240f / height, 1f)
+                    decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+                }
+            } catch (_: Exception) {
+                // Fall back for formats supported by BitmapFactory but not ImageDecoder.
+            }
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(source.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = VaultStoragePolicy.calculateInSampleSize(bounds.outWidth, bounds.outHeight, 240, 240)
+        }
+        return BitmapFactory.decodeFile(source.absolutePath, options)
     }
 
     private fun restoreVaultFile(file: File) {
@@ -3176,9 +3213,12 @@ class MainActivity : FragmentActivity() {
                     val publishedRows = contentResolver.update(inserted!!, publish, null, null)
                     if (publishedRows <= 0) throw java.io.IOException("无法将恢复文件发布到系统相册")
                 }
+                // Remove the encrypted vault copy only after the restored MediaStore item is published.
+                val removedFromVault = file.delete()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "已恢复到系统相册", Toast.LENGTH_LONG).show()
+                        val message = if (removedFromVault) "已恢复到系统相册，并从隐私相册移除" else "已恢复到系统相册，但加密副本未能删除"
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                         refreshMedia()
                         showVault()
                     }
