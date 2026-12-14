@@ -301,12 +301,15 @@ class MainActivity : FragmentActivity() {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 setImageResource(icon)
                 setColorFilter(if (active) Color.rgb(0, 92, 210) else Color.rgb(65, 65, 70))
-                layoutParams = LinearLayout.LayoutParams(dp(23), dp(23)).apply { bottomMargin = dp(2) }
                 scaleType = ImageView.ScaleType.FIT_CENTER
-            })
-            b.addView(text(label, 10f, if (active) Color.rgb(0, 92, 210) else Color.rgb(65, 65, 70), active))
-            b.layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+            }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            b.addView(text(label, 11f, if (active) Color.rgb(0, 92, 210) else Color.rgb(65, 65, 70), active).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 1
+            }, LinearLayout.LayoutParams(-1, dp(16)))
+            b.layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
             }
             b.setOnClickListener { navigate(target) }
             navItems[target] = b
@@ -1038,30 +1041,30 @@ class MainActivity : FragmentActivity() {
                 recycler.pivotY = detector.focusY
                 return true
             }
+            private var lastAppliedColumns = columns
             override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
-                accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.48f, 2.05f)
-                // Continuously resize the entire photo collection under the user's fingers.
-                recycler.pivotX = detector.focusX
-                recycler.pivotY = detector.focusY
-                recycler.scaleX = accumulatedScale
-                recycler.scaleY = accumulatedScale
+                accumulatedScale = (accumulatedScale * detector.scaleFactor).coerceIn(0.55f, 1.8f)
+                val nextColumns = Math.round(startColumns / accumulatedScale).toInt().coerceIn(2, 7)
+                if (nextColumns != lastAppliedColumns) {
+                    lastAppliedColumns = nextColumns
+                    columns = nextColumns
+                    gridLayout.spanCount = nextColumns
+                    val cellSize = resources.displayMetrics.widthPixels / nextColumns - dp(2)
+                    for (index in 0 until recycler.childCount) {
+                        val child = recycler.getChildAt(index)
+                        if (child is FrameLayout && child.layoutParams != null &&
+                            recycler.getChildAdapterPosition(child) != RecyclerView.NO_POSITION) {
+                            child.layoutParams = child.layoutParams.apply { width = cellSize; height = cellSize }
+                        }
+                    }
+                    recycler.requestLayout()
+                }
                 return true
             }
             override fun onScaleEnd(detector: android.view.ScaleGestureDetector) {
-                val nextColumns = Math.round(startColumns / accumulatedScale).toInt().coerceIn(2, 7)
-                if (nextColumns != columns) {
-                    columns = nextColumns
-                    gridLayout.spanCount = columns
-                    adapter.notifyItemRangeChanged(0, adapter.itemCount, "grid_density")
-                }
-                // Compensate for the new cell dimensions so reflow does not visibly jump.
-                val reflowScale = (accumulatedScale * nextColumns.toFloat() / startColumns.toFloat()).coerceIn(0.72f, 1.38f)
-                recycler.scaleX = reflowScale
-                recycler.scaleY = reflowScale
-                recycler.post {
-                    recycler.animate().scaleX(1f).scaleY(1f).setDuration(260L)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-                }
+                recycler.scaleX = 1f
+                recycler.scaleY = 1f
+                recycler.invalidate()
             }
         })
         // Keep decoded thumbnails and holders warm while changing grid density.
@@ -3085,7 +3088,7 @@ class MainActivity : FragmentActivity() {
                         setBackgroundColor(Color.rgb(232, 234, 238))
                         contentDescription = "$typeLabel 缩略图"
                     }
-                    row.addView(thumbnail, LinearLayout.LayoutParams(dp(76), dp(76)))
+                    row.addView(thumbnail, LinearLayout.LayoutParams(dp(104), dp(104)))
                     val details = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), 0, 0, 0)
@@ -3126,7 +3129,7 @@ class MainActivity : FragmentActivity() {
                 retriever.setDataSource(source.absolutePath)
                 retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                     ?.let { frame ->
-                        val scale = minOf(240f / frame.width.coerceAtLeast(1), 240f / frame.height.coerceAtLeast(1), 1f)
+                        val scale = minOf(640f / frame.width.coerceAtLeast(1), 640f / frame.height.coerceAtLeast(1), 1f)
                         if (scale < 1f) Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1),
                             (frame.height * scale).toInt().coerceAtLeast(1), true).also { if (it !== frame) frame.recycle() }
                         else frame
@@ -3141,7 +3144,7 @@ class MainActivity : FragmentActivity() {
                 return android.graphics.ImageDecoder.decodeBitmap(sourceImage) { decoder, info, _ ->
                     val width = info.size.width.coerceAtLeast(1)
                     val height = info.size.height.coerceAtLeast(1)
-                    val scale = minOf(240f / width, 240f / height, 1f)
+                    val scale = minOf(640f / width, 640f / height, 1f)
                     decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
                 }
             } catch (_: Exception) {
@@ -3152,7 +3155,7 @@ class MainActivity : FragmentActivity() {
         BitmapFactory.decodeFile(source.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val options = BitmapFactory.Options().apply {
-            inSampleSize = VaultStoragePolicy.calculateInSampleSize(bounds.outWidth, bounds.outHeight, 240, 240)
+            inSampleSize = VaultStoragePolicy.calculateInSampleSize(bounds.outWidth, bounds.outHeight, 640, 640)
         }
         return BitmapFactory.decodeFile(source.absolutePath, options)
     }
