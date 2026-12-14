@@ -1211,7 +1211,20 @@ class MainActivity : FragmentActivity() {
                 var gestureActive = false
                 val audioManager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
                 val maxMusicVolume = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                val playerGestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+                    override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                        if (playerView.isControllerFullyVisible) playerView.hideController() else playerView.showController()
+                        return true
+                    }
+
+                    override fun onDoubleTap(e: MotionEvent): Boolean {
+                        if (player.isPlaying) player.pause() else player.play()
+                        playerView.showController()
+                        return true
+                    }
+                })
                 playerView.setOnTouchListener { view, event ->
+                    playerGestureDetector.onTouchEvent(event)
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             gestureDownX = event.x
@@ -1224,7 +1237,7 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / maxMusicVolume
                             }
-                            false
+                            true
                         }
                         MotionEvent.ACTION_MOVE -> {
                             val dx = event.x - gestureDownX
@@ -1247,18 +1260,18 @@ class MainActivity : FragmentActivity() {
                                     gestureIndicator.contentDescription = "媒体音量 $percent%"
                                 }
                                 gestureIndicator.visibility = View.VISIBLE
-                                true
-                            } else false
+                            }
+                            true
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             if (gestureActive) {
                                 gestureIndicator.visibility = View.GONE
                                 gestureActive = false
                                 gestureMode = 0
-                                true
-                            } else false
+                            }
+                            true
                         }
-                        else -> gestureActive
+                        else -> true
                     }
                 }
                 val close = text("×", 34f, Color.WHITE).apply {
