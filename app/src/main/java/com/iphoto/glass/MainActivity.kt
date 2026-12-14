@@ -817,9 +817,8 @@ class MainActivity : FragmentActivity() {
             }
             utilityGrid.addView(tile, params)
         }
-        list.addView(utilityGrid)
-        section("相簿")
-        val albumGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
+        section("照片与视频文件夹")
+        val albumGrid = GridLayout(this).apply { columnCount = 4; useDefaultMargins = false }
         groups.forEach { (name, items) ->
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -835,20 +834,22 @@ class MainActivity : FragmentActivity() {
                     renderPage()
                 }
             }
-            val cover = preview(items.first().uri, -1, dp(142))
-            cover.layoutParams = LinearLayout.LayoutParams(-1, dp(148))
+            val cover = preview(items.first().uri, -1, dp(66))
+            cover.layoutParams = LinearLayout.LayoutParams(-1, dp(68))
             tile.addView(cover)
             val labels = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(10), dp(12))
+                setPadding(dp(5), dp(6), dp(4), dp(7))
             }
-            labels.addView(text(name.ifBlank { "未命名相簿" }, 15f, ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-            labels.addView(text("${items.size} 张照片和视频", 12f, muted).apply { setPadding(0, dp(3), 0, 0) })
+            labels.addView(text(name.ifBlank { "未命名" }, 11f, ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            val photoCount = items.count { !it.isVideo }
+            val videoCount = items.count { it.isVideo }
+            labels.addView(text("${photoCount}图 · ${videoCount}视频", 9f, muted).apply { setPadding(0, dp(2), 0, 0) })
             tile.addView(labels)
             val params = GridLayout.LayoutParams().apply {
                 width = 0; height = -2
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(4), dp(4), dp(4), dp(8))
+                setMargins(dp(2), dp(3), dp(2), dp(5))
             }
             albumGrid.addView(tile, params)
         }
@@ -856,7 +857,7 @@ class MainActivity : FragmentActivity() {
         val custom = readCustomAlbums()
         if (custom.isNotEmpty()) {
             section("自建相簿")
-            val customGrid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
+            val customGrid = GridLayout(this).apply { columnCount = 4; useDefaultMargins = false }
             val orderedNames = customAlbumOrder(custom.keys)
             orderedNames.forEach { name ->
                 val uriStrings = custom[name] ?: mutableListOf()
@@ -933,19 +934,19 @@ class MainActivity : FragmentActivity() {
                     scaleType = ImageView.ScaleType.CENTER
                     setImageResource(android.R.drawable.ic_menu_gallery)
                 }
-                cover.layoutParams = LinearLayout.LayoutParams(-1, dp(142))
+                cover.layoutParams = LinearLayout.LayoutParams(-1, dp(68))
                 tile.addView(cover)
                 val labels = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(11), dp(9), dp(8), dp(11))
+                    setPadding(dp(5), dp(6), dp(4), dp(7))
                 }
-                labels.addView(text(name, 15f, ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                labels.addView(text("${members.size} 个项目", 12f, muted).apply { setPadding(0, dp(3), 0, 0) })
+                labels.addView(text(name, 11f, ink, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                labels.addView(text("${members.size} 项", 9f, muted).apply { setPadding(0, dp(2), 0, 0) })
                 tile.addView(labels)
                 customGrid.addView(tile, GridLayout.LayoutParams().apply {
                     width = 0; height = -2
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                    setMargins(dp(4), dp(4), dp(4), dp(8))
+                    setMargins(dp(2), dp(3), dp(2), dp(5))
                 })
             }
             list.addView(customGrid)
@@ -953,6 +954,8 @@ class MainActivity : FragmentActivity() {
         if (groups.isEmpty() && custom.isEmpty()) {
             list.addView(text("还没有相簿", 14f, muted).apply { setPadding(dp(4), dp(8), 0, dp(20)) })
         }
+        section("其他选项")
+        list.addView(utilityGrid)
         scroller.addView(list)
         content.addView(scroller)
     }
