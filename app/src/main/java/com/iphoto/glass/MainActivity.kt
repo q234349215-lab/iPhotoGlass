@@ -3049,12 +3049,14 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 inserted = contentResolver.insert(collection, values) ?: throw java.io.IOException("无法创建相册项目")
-                contentResolver.openOutputStream(inserted!!, "w")?.use { output ->
+                val copiedBytes = contentResolver.openOutputStream(inserted!!, "w")?.use { output ->
                     temp.inputStream().buffered().use { input -> input.copyTo(output) }
                 } ?: throw java.io.IOException("无法写入恢复文件")
+                if (copiedBytes <= 0L) throw java.io.IOException("恢复文件内容为空")
                 if (Build.VERSION.SDK_INT >= 29) {
                     val publish = android.content.ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                    contentResolver.update(inserted!!, publish, null, null)
+                    val publishedRows = contentResolver.update(inserted!!, publish, null, null)
+                    if (publishedRows <= 0) throw java.io.IOException("无法将恢复文件发布到系统相册")
                 }
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
