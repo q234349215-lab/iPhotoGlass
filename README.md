@@ -40,7 +40,7 @@ gradle assembleDebug
 
 APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`。
 
-配置 `IPHOTO_SIGNING_PASSWORD` 后，也可以在 GitHub 仓库 **Actions → Build iPhotoGlass APK** 下载稳定签名的 APK；未配置时仅执行测试和临时 debug 构建，不会上传 APK 产物。
+GitHub Actions 每次构建都会上传测试 APK，便于安装验证；未配置 `IPHOTO_SIGNING_PASSWORD` 时，上传的是临时 debug 签名版本，证书不保证跨构建保持一致，因此不能保证覆盖升级。配置该 secret 后，才会使用仓库预置的固定证书签名，并由工作流验证证书指纹。不要卸载包含隐藏相簿数据的旧版来解决签名不匹配问题。
 
 ## 安全提示
 - 隐藏空间先保存加密副本；导入完成后可选择将系统图库原件移入系统最近删除，也可保留原件。
