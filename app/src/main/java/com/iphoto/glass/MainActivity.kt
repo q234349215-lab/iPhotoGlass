@@ -1174,7 +1174,7 @@ class MainActivity : FragmentActivity() {
                             background = android.graphics.drawable.GradientDrawable().apply {
                                 shape = android.graphics.drawable.GradientDrawable.OVAL
                                 setColor(if (isChecked) blue else Color.argb(150, 25, 25, 28))
-                                setStroke(dp(1.5f), if (isChecked) Color.WHITE else Color.argb(235, 255, 255, 255))
+                                setStroke(dp(2), if (isChecked) Color.WHITE else Color.argb(235, 255, 255, 255))
                             }
                             elevation = dp(3).toFloat()
                             layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply {
@@ -3050,150 +3050,191 @@ class MainActivity : FragmentActivity() {
     private fun showVault() {
         content.removeAllViews()
         val generation = ++vaultListGeneration
-        // Thumbnail decryptions must use the vault-operation generation, not the list-render generation.
         val decryptGeneration = vaultOpenGeneration
-        val scroller = ScrollView(this).apply {
-            clipToPadding = false
-            setPadding(0, 0, 0, dp(86))
-        }
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroller.addView(list, FrameLayout.LayoutParams(-1, -2))
-        content.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f))
-        val files = vaultDir().listFiles()?.filter(VaultStoragePolicy::isEncryptedVaultFile)?.sortedByDescending { it.lastModified() } ?: emptyList()
+        val files = vaultDir().listFiles()?.filter(VaultStoragePolicy::isEncryptedVaultFile)
+            ?.sortedByDescending { it.lastModified() } ?: emptyList()
         selectedVaultFiles.retainAll(files.toSet())
+
         if (selectingVault) {
             val selectionBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(4), dp(14), dp(4))
+                setPadding(dp(14), dp(3), dp(14), dp(3))
             }
-            selectionBar.addView(text("已选 " + selectedVaultFiles.size + " 项", 14f, ink, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-            selectionBar.addView(text("全选", 13f, blue, true).apply {
-                gravity = Gravity.CENTER
-                setOnClickListener { selectedVaultFiles.clear(); selectedVaultFiles.addAll(files); showVault() }
-            }, LinearLayout.LayoutParams(-2, dp(44)))
-            selectionBar.addView(text("恢复所选", 13f, blue, true).apply {
-                gravity = Gravity.CENTER
-                setPadding(dp(10), 0, dp(8), 0)
-                setOnClickListener { restoreSelectedVaultFiles() }
-            }, LinearLayout.LayoutParams(-2, dp(44)))
-            selectionBar.addView(text("取消", 13f, blue, true).apply {
-                gravity = Gravity.CENTER
-                setOnClickListener { selectedVaultFiles.clear(); selectingVault = false; showVault() }
-            }, LinearLayout.LayoutParams(-2, dp(44)))
-            list.addView(selectionBar)
+            selectionBar.addView(text("已选 ${selectedVaultFiles.size} 项", 14f, ink, true),
+                LinearLayout.LayoutParams(0, dp(44), 1f))
+            fun action(label: String, click: () -> Unit) {
+                selectionBar.addView(text(label, 13f, blue, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), 0, dp(8), 0)
+                    setOnClickListener { click() }
+                }, LinearLayout.LayoutParams(-2, dp(44)))
+            }
+            action("全选") { selectedVaultFiles.clear(); selectedVaultFiles.addAll(files); showVault() }
+            action("恢复") { restoreSelectedVaultFiles() }
+            action("取消") { selectedVaultFiles.clear(); selectingVault = false; showVault() }
+            content.addView(selectionBar)
         }
-        val actions = Button(this).apply { text = "＋  导入照片或视频（加密副本）"; setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).addCategory(Intent.CATEGORY_OPENABLE)
-            startActivityForResult(intent, pickRequest)
-        } }
-        list.addView(actions, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
-        val changePin = Button(this).apply {
-            text = "更改隐藏相簿密码"
+
+        val tools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(5), dp(14), dp(9))
+        }
+        val importButton = text("＋ 导入照片或视频", 14f, blue, true).apply {
+            gravity = Gravity.CENTER
+            background = glassSurface(dp(18).toFloat(), false)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                startActivityForResult(intent, pickRequest)
+            }
+        }
+        tools.addView(importButton, LinearLayout.LayoutParams(0, dp(44), 1f))
+        tools.addView(text("密码设置", 13f, muted, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(4), 0)
             setOnClickListener { changeVaultPin() }
-        }
-        list.addView(changePin, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            setMargins(dp(16), 0, dp(16), dp(12))
         })
-        subtitle.text = "${files.size} 个已加密项目 · 正在读取项目类型…"
+        content.addView(tools)
+
+        subtitle.text = "${files.size} 个已加密项目 · 仅保存在本机"
         if (files.isEmpty()) {
-            subtitle.text = "0 个已加密项目 · 仅保存在本机"
-            list.addView(text("隐藏相簿目前为空", 14f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(35), 0, 0) })
+            content.addView(text("隐藏相簿目前为空", 15f, muted).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(48), 0, 0)
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
             return
         }
-        // Read encrypted file headers off the UI thread; large vaults should not freeze scrolling.
-        mediaExecutor.execute {
-            val labels = linkedMapOf<File, String>()
-            for (file in files) {
-                if (Thread.currentThread().isInterrupted || generation != vaultListGeneration ||
-                    page != Page.HIDDEN || isFinishing || isDestroyed) {
-                    return@execute
+
+        val grid = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@MainActivity, columns.coerceIn(2, 7))
+            setHasFixedSize(true)
+            setItemViewCacheSize(24)
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(86))
+        }
+        grid.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: android.graphics.Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                outRect.set(0, 0, 0, 0)
+            }
+        })
+        val cellAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = files.size
+
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val size = parent.width.takeIf { it > 0 }?.div(columns) ?: resources.displayMetrics.widthPixels / columns
+                val frame = FrameLayout(this@MainActivity).apply {
+                    layoutParams = ViewGroup.LayoutParams(size, size)
+                    clipToOutline = true
+                    background = rounded(Color.rgb(235, 236, 240), 0f)
                 }
-                labels[file] = vaultMimeLabel(file)
+                val image = ImageView(this@MainActivity).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams = FrameLayout.LayoutParams(-1, -1)
+                }
+                frame.addView(image)
+                val shade = View(this@MainActivity).apply {
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                        intArrayOf(Color.argb(105, 0, 0, 0), Color.TRANSPARENT)
+                    )
+                    layoutParams = FrameLayout.LayoutParams(-1, dp(38), Gravity.BOTTOM)
+                }
+                frame.addView(shade)
+                val kind = text("", 10f, Color.WHITE, true).apply {
+                    tag = "vault_kind"
+                    setShadowLayer(3f, 0f, 1f, Color.BLACK)
+                    layoutParams = FrameLayout.LayoutParams(-1, dp(25), Gravity.BOTTOM or Gravity.START).apply {
+                        setMargins(dp(6), 0, dp(4), dp(4))
+                    }
+                }
+                frame.addView(kind)
+                val mark = text("", 14f, Color.WHITE, true).apply {
+                    tag = "vault_check"
+                    gravity = Gravity.CENTER
+                    layoutParams = FrameLayout.LayoutParams(dp(27), dp(27), Gravity.TOP or Gravity.END).apply {
+                        setMargins(0, dp(7), dp(7), 0)
+                    }
+                }
+                frame.addView(mark)
+                return object : RecyclerView.ViewHolder(frame) {
+                    val photo: ImageView = image
+                    val check: TextView = mark
+                    val label: TextView = kind
+                }
             }
-            if (Thread.currentThread().isInterrupted || generation != vaultListGeneration ||
-                page != Page.HIDDEN || isFinishing || isDestroyed) {
-                return@execute
-            }
-            runOnUiThread {
-                if (generation != vaultListGeneration || page != Page.HIDDEN || isFinishing || isDestroyed) return@runOnUiThread
-                subtitle.text = "${files.size} 个已加密项目 · 仅保存在本机"
-                files.forEach { file ->
-                    val typeLabel = labels[file] ?: "加密文件"
-                    val sizeLabel = android.text.format.Formatter.formatShortFileSize(this, file.length())
-                    val dateLabel = SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.getDefault()).format(Date(file.lastModified()))
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(10), dp(9), dp(12), dp(9))
-                        background = rounded(
-                            if (selectedVaultFiles.contains(file)) Color.rgb(231, 241, 255) else Color.WHITE,
-                            dp(16).toFloat()
-                        )
-                        setOnClickListener {
-                            if (selectingVault) {
-                                if (!selectedVaultFiles.add(file)) selectedVaultFiles.remove(file)
-                                showVault()
-                            } else viewVaultFile(file)
-                        }
-                        setOnLongClickListener {
-                            if (!selectingVault) {
-                                selectingVault = true
-                                selectedVaultFiles.clear()
-                                selectedVaultFiles.add(file)
-                                showVault()
-                                return@setOnLongClickListener true
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val file = files[position]
+                val frame = holder.itemView as FrameLayout
+                val photo = (holder as dynamic).photo
+                val check = (holder as dynamic).check
+                val label = (holder as dynamic).label
+                val size = grid.width.takeIf { it > 0 }?.div(columns) ?: resources.displayMetrics.widthPixels / columns
+                frame.layoutParams = frame.layoutParams.apply { width = size; height = size }
+                photo.setImageDrawable(null)
+                photo.tag = file
+                val selected = selectedVaultFiles.contains(file)
+                check.visibility = if (selectingVault) View.VISIBLE else View.GONE
+                check.text = if (selected) "✓" else ""
+                check.background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(if (selected) blue else Color.argb(150, 20, 20, 24))
+                    setStroke(dp(2), Color.WHITE)
+                }
+                label.text = when (vaultMimeLabel(file)) {
+                    "照片" -> "照片"
+                    "视频" -> "▶ 视频"
+                    else -> "加密项目"
+                }
+                frame.setOnClickListener {
+                    if (selectingVault) {
+                        if (!selectedVaultFiles.add(file)) selectedVaultFiles.remove(file)
+                        grid.adapter?.notifyItemChanged(position)
+                        if (content.getChildAt(0) is LinearLayout && selectingVault) {
+                            (content.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.let { view ->
+                                (view as? LinearLayout)?.getChildAt(0)?.let { (it as? TextView)?.text = "已选 ${selectedVaultFiles.size} 项" }
                             }
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("管理加密项目")
-                                .setMessage("$typeLabel\\n大小：$sizeLabel\\n添加时间：$dateLabel")
-                                .setNegativeButton("取消", null)
-                                .setNeutralButton("恢复到相册") { _, _ -> restoreVaultFile(file) }
-                                .setPositiveButton("永久删除") { _, _ ->
-                                    if (file.delete()) Toast.makeText(this@MainActivity, "已删除", Toast.LENGTH_SHORT).show()
-                                    else Toast.makeText(this@MainActivity, "删除失败，请重试", Toast.LENGTH_SHORT).show()
-                                    showVault()
-                                }.show()
-                            true
                         }
+                    } else viewVaultFile(file)
+                }
+                frame.setOnLongClickListener {
+                    if (!selectingVault) {
+                        selectingVault = true
+                        selectedVaultFiles.clear()
+                        selectedVaultFiles.add(file)
+                        showVault()
                     }
-                    val thumbnail = ImageView(this).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        setBackgroundColor(Color.rgb(232, 234, 238))
-                        contentDescription = "$typeLabel 缩略图"
+                    true
+                }
+                mediaExecutor.execute {
+                    var previewFile: File? = null
+                    var bitmap: Bitmap? = null
+                    try {
+                        var mime = "application/octet-stream"
+                        previewFile = decryptVaultToTemp(file, decryptGeneration) { mime = it }
+                        bitmap = decodeVaultThumbnail(previewFile, mime)
+                    } catch (_: Exception) {
+                    } finally {
+                        previewFile?.delete()
                     }
-                    row.addView(thumbnail, LinearLayout.LayoutParams(dp(104), dp(104)))
-                    val details = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(12), 0, 0, 0)
-                    }
-                    details.addView(text("🔒  $typeLabel", 14f, ink, true))
-                    details.addView(text("$dateLabel\\n$sizeLabel · 已加密保存", 12f, muted).apply { setPadding(0, dp(5), 0, 0) })
-                    row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                    list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(4)) })
-                    // Decrypt only to an app-private temporary file, decode a small bitmap,
-                    // then erase the plaintext file immediately. The vault itself stays encrypted.
-                    mediaExecutor.execute {
-                        var previewFile: File? = null
-                        try {
-                            var previewMime = "application/octet-stream"
-                            previewFile = decryptVaultToTemp(file, decryptGeneration) { previewMime = it }
-                            val decodedBitmap = decodeVaultThumbnail(previewFile, previewMime)
-                            runOnUiThread {
-                                if (decodedBitmap != null && generation == vaultListGeneration &&
-                                    page == Page.HIDDEN && !isFinishing && !isDestroyed && thumbnail.parent != null) {
-                                    thumbnail.setImageBitmap(decodedBitmap)
-                                } else decodedBitmap?.recycle()
-                            }
-                        } catch (_: Exception) {
-                            // Keep the neutral placeholder only when the encrypted source cannot be decoded.
-                        } finally {
-                            previewFile?.delete()
-                        }
+                    val ready = bitmap
+                    runOnUiThread {
+                        if (ready != null && generation == vaultListGeneration && page == Page.HIDDEN &&
+                            !isFinishing && !isDestroyed && photo.tag == file) {
+                            photo.setImageBitmap(ready)
+                        } else ready?.recycle()
                     }
                 }
             }
         }
+        grid.adapter = cellAdapter
+        content.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun decodeVaultThumbnail(source: File, mime: String): Bitmap? {
